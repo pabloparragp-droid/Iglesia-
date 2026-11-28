@@ -1,27 +1,13 @@
-const CACHE_VERSION = "iccvgd-2026.11.27.3";
-const STATIC_ASSETS = [
-  "./",
-  "./index.html",
-  "./manifest.webmanifest"
-];
+const CACHE_NAME = "iccvgd-v2026.11.28.2";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(STATIC_ASSETS)).catch(() => {})
-  );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(
-        keys.map((key) => {
-          if (key !== CACHE_VERSION) {
-            return caches.delete(key);
-          }
-        })
-      )
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -32,75 +18,33 @@ self.addEventListener("message", (event) => {
   }
 });
 
-// Estrategia Network-First para navegaciones, index.html, Lecciones y Exámenes
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== location.origin) return;
 
-  const isHtmlOrDoc =
-    req.mode === "navigate" ||
-    url.pathname.endsWith(".html") ||
-    url.pathname.endsWith("/") ||
-    url.pathname.endsWith("manifest.webmanifest");
-
-  if (isHtmlOrDoc) {
+  // Network-first para HTML / navegación para que todo el equipo reciba cambios al instante
+  if (req.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/")) {
     event.respondWith(
-      fetch(new Request(req, { cache: "no-store" }))
-        .then((networkRes) => {
-          if (networkRes && networkRes.ok) {
-            const copy = networkRes.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
-          return networkRes;
+      fetch(req, { cache: "no-store" })
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+          return res;
         })
-        .catch(() => caches.match(req).then((cached) => cached || caches.match("./index.html")))
+        .catch(() => caches.match(req))
     );
     return;
   }
 
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const fetchPromise = fetch(req)
-        .then((networkRes) => {
-          if (networkRes && networkRes.ok) {
-            const copy = networkRes.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put(req, copy)).catch(() => {});
-          }
-          return networkRes;
-        })
-        .catch(() => cached);
-      return cached || fetchPromise;
-    })
-  );
-});
-
-self.addEventListener("push", (event) => {
-  let data = { title: "Iglesia ICCVGD", body: "Tienes una nueva notificación en la aplicación." };
-  try {
-    if (event.data) data = Object.assign(data, event.data.json());
-  } catch (e) {
-    if (event.data) data.body = event.data.text();
-  }
-  event.waitUntil(
-    self.registration.showNotification(data.title || "Iglesia ICCVGD", {
-      body: data.body || "",
-      icon: "./icon-192.png",
-      badge: "./icon-192.png",
-      data: data.url || "./"
-    })
-  );
-});
-
-self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
-  event.waitUntil(
-    clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if ("focus" in client) return client.focus();
-      }
-      if (clients.openWindow) return clients.openWindow("./");
-    })
+    fetch(req)
+      .then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+        return res;
+      })
+      .catch(() => caches.match(req))
   );
 });

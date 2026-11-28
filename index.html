@@ -548,6 +548,7 @@ function startTeamActivityWatcher(){
       var prevNotifs=JSON.stringify(S.mod_notifs||{});
       await load();
       evaluateSnapshotsForDots();
+      checkRemoteVersion(true);
       if(JSON.stringify(S.mod_notifs||{})!==prevNotifs && typeof draw==="function"){
         draw();
       }
@@ -894,7 +895,7 @@ async function load(){
       SB.from("attendance_general_monthly").select("*")
     ]);
     if(R[0].error)throw R[0].error;
-    P=R[0].data||[];AT=R[1].data||[];R0={};(R[2].data||[]).forEach(function(x){R0[x.key]=x.pts});
+    P=R[0].data||[];AT=R[1].data||[];R0={};(R[2].data||[]).forEach(function(x){R0[x.key]=x.pts});syncR0WithLocal();
     var x=R[3].data||[],mp={};
     if(pa){x.forEach(function(r){mp[r.id]=r});P.forEach(function(p){var y=mp[p.id];if(y){p.tel=y.tel;p.note=y.note;if(y.birthday)p.birthday=y.birthday;if(y.birth_date)p.birth_date=y.birth_date}})}
     else if(pd){x.forEach(function(r){mp[r.id]=r.tel});P.forEach(function(p){if(mp[p.id]!==undefined)p.tel=mp[p.id]})}
@@ -1168,12 +1169,74 @@ function panel(){
 }
 
 // ===== RETOS, MISTERIOS Y DESAFÍOS BÍBLICOS SEMANALES AUTOMÁTICOS =====
-function pts(){var t=0;for(var k in R0)t+=R0[k];return t}
-function sdone(s){return RS[s].R.filter(function(r,i){return R0[s+"-"+i]!==undefined}).length}
-function opn(s){return s===0||sdone(s-1)===RS[s-1].R.length}
-function go(s){if(!opn(s)){toast("Completa la etapa anterior para abrir esta");return}S.rs=s;var n=0;while(n<RS[s].R.length-1&&R0[s+"-"+n]!==undefined)n++;S.ri=n;S.cl=1;S.bad=[];S.ok=false;draw()}
-function pick(j){var r=RS[S.rs].R[S.ri],k=S.rs+"-"+S.ri;if(j===r.a){S.ok=true;if(R0[k]===undefined){R0[k]=Math.max(1,4-S.cl);SB.from("retos").upsert({user_id:U.id,key:k,pts:R0[k]})}}else{S.bad.push(j);toast("Esa no es. Pide otra pista o intenta de nuevo")}draw()}
-function nx(){var s=RS[S.rs];if(S.ri<s.R.length-1){S.ri++;S.cl=1;S.bad=[];S.ok=false}else{S.rs=null;toast("Etapa completada")}draw()}
+function r0StorageKey(){return "retos_r0_"+(U&&U.id?U.id:"anon")}
+function syncR0WithLocal(){
+  var loc=lget(r0StorageKey(),{});
+  if(loc&&typeof loc==="object"){
+    for(var k in loc){if(R0[k]===undefined)R0[k]=loc[k];}
+  }
+  lset(r0StorageKey(),R0);
+}
+function pts(){syncR0WithLocal();var t=0;for(var k in R0)t+=R0[k];return t}
+function sdone(s){syncR0WithLocal();return RS[s].R.filter(function(r,i){return R0[s+"-"+i]!==undefined}).length}
+function opn(s){return s===0||sdone(s-1)>=RS[s-1].R.length}
+function go(s){
+  if(!opn(s)){toast("Completa la etapa anterior para abrir esta");return}
+  S.rs=s;
+  var n=0;
+  while(n<RS[s].R.length-1&&R0[s+"-"+n]!==undefined)n++;
+  S.ri=n;
+  S.cl=1;
+  S.bad=[];
+  S.ok=(R0[s+"-"+n]!==undefined);
+  draw();
+}
+async function pick(j){
+  var r=RS[S.rs].R[S.ri],k=S.rs+"-"+S.ri;
+  if(j===r.a){
+    S.ok=true;
+    if(R0[k]===undefined){
+      var earned=Math.max(1,4-S.cl);
+      R0[k]=earned;
+      lset(r0StorageKey(),R0);
+      if(SB&&U){
+        try{
+          var res=await SB.from("retos").upsert({user_id:U.id,key:k,pts:earned},{onConflict:"user_id,key"});
+          if(res&&res.error){
+            await SB.from("retos").insert({user_id:U.id,key:k,pts:earned});
+          }
+        }catch(e){}
+      }
+    }
+  }else{
+    if(S.bad.indexOf(j)<0)S.bad.push(j);
+    toast("Esa no es. Pide otra pista o intenta de nuevo");
+  }
+  draw();
+}
+function nx(){
+  var s=RS[S.rs];
+  if(S.ri<s.R.length-1){
+    S.ri++;
+    S.cl=1;
+    S.bad=[];
+    S.ok=(R0[S.rs+"-"+S.ri]!==undefined);
+  }else{
+    var nextStage=S.rs+1;
+    if(nextStage<RS.length&&opn(nextStage)){
+      S.rs=nextStage;
+      S.ri=0;
+      S.cl=1;
+      S.bad=[];
+      S.ok=(R0[nextStage+"-0"]!==undefined);
+      toast("🎉 ¡Etapa completada! Pasaste al Reto "+(nextStage+1));
+    }else{
+      S.rs=null;
+      toast("🎉 ¡Has completado todos los retos de la semana!");
+    }
+  }
+  draw();
+}
 function retos(){
   if(S.uno_view)return renderUnoModule();
   RS=getWeeklyRS();
@@ -4012,7 +4075,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.11.28.1";
+var APP_VERSION = "2026.11.28.2";
 var _swReloading = false;
 
 (function cleanUpdQuery(){
