@@ -382,7 +382,7 @@ function getWeeklyRS(){
 }
 var RS=getWeeklyRS();
 
-var S={tab:"ini",ui_mode:(safeGet("iccvgd_ui_mode","simple")==="clasica"?"clasica":"simple"),first_welcome_modal:false,mod_notifs:{},im:null,rd:null,rm:null,mm:null,ft:null,fm:null,fy:"all",rec:false,pw:false,q:"",aq:"",f:"Todos",fc:"Todas",fb:"Todos",sel:null,tb:null,lv:1,ia:null,cm:"or",pn:false,tn:false,T:{},rs:null,ri:0,cl:1,bad:[],ok:false,ev:"Culto dominical",dl_view:null,dl_open:null,dl_ans:{},dl_ed:null,dl_q:[],am:"lista",gd:null,more:false,pcell:"Todas",prayed:{},grad_name:"",tb_fold:{1:true},tb_lvl_filter:0,tb_disc_filter:"todos",lux_edit:false,ev_view:"tarjetas",dev_modal:false,tr_modal:false,chat_ch:"general",chat_priv_target:"",chat_msgs:[],worship_prog:[],worship_inv:[],worship_funds:[],worship_sub:null,wp_files:[],img_modal:null,retiro_cfg:{nombre:"Retiro Espiritual Iglesia ICCVGD",fecha:"",tarifa:0,lugar:"",notas:""},retiro_list:[],retiro_q:"",retiro_f:"todos",uno_view:false,uno_rooms:[],uno_room:null,uno_wild_idx:null,uno_join_code:"",uno_sub:null,uno_poll:null},U=null,ME=null,P=[],AT=[],EQ=[],AN=[],PR=[],TE=[],AR=[],AM=[],MR=[],RP=[],IC=[],EC=[],FN=[],DL=[],DP=[],AG=[],AGM=[],R0={};
+var S={tab:"ini",ui_mode:(safeGet("iccvgd_ui_mode","simple")==="clasica"?"clasica":"simple"),first_welcome_modal:false,mod_notifs:{},im:null,rd:null,rm:null,mm:null,ft:null,fm:null,fy:"all",rec:false,pw:false,q:"",aq:"",f:"Todos",fc:"Todas",fb:"Todos",sel:null,tb:null,lv:1,ia:null,cm:"or",pn:false,tn:false,T:{},rs:null,ri:0,cl:1,bad:[],ok:false,ev:"Culto dominical",dl_view:null,dl_lv:1,dl_open:null,dl_ans:{},dl_ed:null,dl_q:[],am:"lista",gd:null,more:false,pcell:"Todas",prayed:{},grad_name:"",tb_fold:{1:true},tb_lvl_filter:0,tb_disc_filter:"todos",lux_edit:false,ev_view:"tarjetas",dev_modal:false,tr_modal:false,chat_ch:"general",chat_priv_target:"",chat_msgs:[],worship_prog:[],worship_inv:[],worship_funds:[],worship_sub:null,wp_files:[],img_modal:null,retiro_cfg:{nombre:"Retiro Espiritual Iglesia ICCVGD",fecha:"",tarifa:0,lugar:"",notas:""},retiro_list:[],retiro_q:"",retiro_f:"todos",uno_view:false,uno_rooms:[],uno_room:null,uno_wild_idx:null,uno_join_code:"",uno_sub:null,uno_poll:null},U=null,ME=null,P=[],AT=[],EQ=[],AN=[],PR=[],TE=[],AR=[],AM=[],MR=[],RP=[],IC=[],EC=[],FN=[],DL=[],DP=[],AG=[],AGM=[],R0={};
 
 
 // ===== SALUDO ESPECIAL DE PRIMERA VEZ (METAS, PROPÓSITOS Y CRECIMIENTO EN EQUIPO) =====
@@ -2126,9 +2126,11 @@ function renderDiscipleCardInBoard(p,tc,st,cid,sStyle,codeMap){
     if(tc.lv<5)card+='<button style="background:#2F9E5B;color:#fff;border-color:#2F9E5B" onclick="quickMoveDisciple('+p.id+',0,1)" title="Subir de nivel">⬆️ Nivel '+(tc.lv+1)+'</button>';
     card+='</div>';
   }
-  var syncedLessonObj=(tc.lv===1)?n1Lessons().filter(function(x){return !x.is_final&&x.step===st})[0]:null;
+  var syncedLessonObj=(tc.lv>=1&&tc.lv<=3)?levelLessons(tc.lv).filter(function(x){return !x.is_final&&x.step===st})[0]:null;
   if(syncedLessonObj){
-    card+='<button class="btn sm" style="margin-top:8px;background:#00897B" onclick="S.dl_view=\'lessons\';S.dl_open='+syncedLessonObj.id+';S.dl_ans={};draw()">📖 Abrir Lección '+st+' en módulo de estudio</button>';
+    card+='<button class="btn sm" style="margin-top:8px;background:#00897B" onclick="S.dl_lv='+tc.lv+';S.dl_view=\'lessons\';S.dl_open='+syncedLessonObj.id+';S.dl_ans={};draw()">📖 Abrir Nivel '+tc.lv+' · Lección '+st+' en estudio</button>';
+  }else if(tc.lv>=1&&tc.lv<=3){
+    card+='<button class="btn sm" style="margin-top:8px;background:#00897B" onclick="S.dl_lv='+tc.lv+';S.dl_view=\'lessons\';S.dl_open=null;S.dl_ans={};draw()">📖 Ir a Lecciones de Nivel '+tc.lv+'</button>';
   }
   card+='<button class="btn alt sm" style="margin-top:8px" onclick="S.tb='+p.id+';draw()">⚙️ Editar nivel, lección, insignias y discipuladores</button>';
   card+='</div></details>';
@@ -3129,19 +3131,27 @@ async function syncPersonBoardFromLesson(level,nextStep,isGraduated,earnedBadge)
     }catch(e){}
   }
 }
-function n1Lessons(){
-  var dbList=DL.filter(function(x){return x.level===1}).sort(function(a,b){if(a.is_final!==b.is_final)return a.is_final?1:-1;return a.step-b.step});
-  var hasBp1=dbList.some(function(x){return x.step===0||/base\s*previa\s*1/i.test(x.title||"")});
-  return hasBp1?dbList:[DEFAULT_BASE_PREVIA_1].concat(dbList);
+function levelLessons(lv){
+  var targetLv=parseInt(lv,10)||1;
+  var dbList=DL.filter(function(x){return (x.level||1)===targetLv}).sort(function(a,b){if(a.is_final!==b.is_final)return a.is_final?1:-1;return a.step-b.step});
+  if(targetLv===1){
+    var hasBp1=dbList.some(function(x){return x.step===0||/base\s*previa\s*1/i.test(x.title||"")});
+    return hasBp1?dbList:[DEFAULT_BASE_PREVIA_1].concat(dbList);
+  }
+  return dbList;
 }
-function isLessonDone(id){
+function n1Lessons(){
+  return levelLessons(1);
+}
+function isLessonDone(id,lv){
+  var targetLv=parseInt(lv,10)||(S.dl_lv||1);
   if(DP.some(function(p){return p.lesson_id===id}))return true;
   var localDone=lget("dl_done_"+(U?U.id:"anon"),[]);
   if(localDone.indexOf(id)>-1)return true;
-  // Sincronización desde Tablero -> Lecciones: si el discípulo ya avanzó en el tablero, las lecciones previas constan como aprobadas
-  var boardSt=getBoardSyncedStepForLevel(1);
+  // Sincronización desde Tablero -> Lecciones para Niveles 1, 2 y 3
+  var boardSt=getBoardSyncedStepForLevel(targetLv);
   if(boardSt>1){
-    var list=n1Lessons();
+    var list=levelLessons(targetLv);
     var item=list.filter(function(x){return x.id===id})[0];
     if(item){
       if(boardSt>=999)return true;
@@ -3155,19 +3165,24 @@ function saveLocalLessonDone(id){
   var arr=lget(k,[]);
   if(arr.indexOf(id)<0){arr.push(id);lset(k,arr);}
 }
-function canOpenLesson(idx,list){
+function canOpenLesson(idx,list,lv){
+  var targetLv=parseInt(lv,10)||(S.dl_lv||1);
   if(idx===0)return true;
   var unlocked = getUnlockedLessonsStore();
   var curLesson = list[idx];
-  if(curLesson && (unlocked["step_" + curLesson.step] || unlocked[normalizeExamLessonKey(curLesson.title)])) return true;
-  if(unlocked["N1P1"] && curLesson && curLesson.step <= 1) return true;
-  // Sincronización Tablero -> Lecciones: habilita hasta el paso actual registrado en el tablero
-  var boardSt=getBoardSyncedStepForLevel(1);
+  if(curLesson){
+    var stepKey="N"+targetLv+"P"+curLesson.step;
+    if(unlocked["lv"+targetLv+"_step_"+curLesson.step] || unlocked[stepKey] || unlocked[normalizeExamLessonKey(curLesson.title)]) return true;
+    if(targetLv===1 && unlocked["step_" + curLesson.step]) return true;
+    if(targetLv===1 && unlocked["N1P1"] && curLesson.step <= 1) return true;
+  }
+  // Sincronización Tablero -> Lecciones: habilita hasta el paso actual registrado en el tablero del nivel
+  var boardSt=getBoardSyncedStepForLevel(targetLv);
   if(curLesson&&boardSt>=1){
     if(boardSt>=999)return true;
     if(!curLesson.is_final&&curLesson.step<=boardSt)return true;
   }
-  return isLessonDone(list[idx-1].id);
+  return isLessonDone(list[idx-1].id,targetLv);
 }
 function notifyIframeLessonContext(ifr,lessonId,level,step){
   try{
@@ -3183,12 +3198,13 @@ function notifyIframeLessonContext(ifr,lessonId,level,step){
   }catch(e){}
 }
 function renderLessonReader(l,list){
-  var done=isLessonDone(l.id);
+  var lv=l.level||S.dl_lv||1;
+  var done=isLessonDone(l.id,lv);
   var quiz=Array.isArray(l.quiz)?l.quiz:[];
-  var stepBadge=l.is_final?"Cierre · Examen Final":(l.step===0?"Base Previa 1":"Nivel 1 · Lección "+l.step);
+  var stepBadge=l.is_final?("Nivel "+lv+" · Examen Final"):(lv===1&&l.step===0?"Base Previa 1":"Nivel "+lv+" · Lección "+l.step);
   var contentHtml=l.content_html||'<p class="note">Sin contenido cargado aún.</p>';
-  contentHtml=contentHtml.replace(/<iframe\b/gi,'<iframe onload="notifyIframeLessonContext(this,'+l.id+','+(l.level||1)+','+(l.step||0)+')"');
-  var h='<button class="btn alt" style="margin:8px 0" onclick="S.dl_open=null;S.dl_ans={};draw()">← Volver al listado de lecciones</button>';
+  contentHtml=contentHtml.replace(/<iframe\b/gi,'<iframe onload="notifyIframeLessonContext(this,'+l.id+','+lv+','+(l.step||0)+')"');
+  var h='<button class="btn alt" style="margin:8px 0" onclick="S.dl_open=null;S.dl_ans={};draw()">← Volver al listado de lecciones (Nivel '+lv+')</button>';
   h+='<div class="card t-azul">';
   h+='<span class="pill" style="background:'+(l.is_final?"#D6336C":"#1565C0")+'">'+stepBadge+'</span>';
   if(done)h+=' <span class="pill" style="background:#2F9E5B">✓ Autoexamen aprobado · Sincronizado</span>';
@@ -3210,8 +3226,8 @@ function renderLessonReader(l,list){
       });
       qHtml+='</div>';
     });
-    qHtml+='<button class="btn" onclick="submitLessonQuiz('+l.id+')">'+(l.is_final?"🎓 Presentar Examen Final":"✅ Presentar autoexamen y sincronizar tablero")+'</button>';
-    h+=foldBtn("dl_quiz_"+l.id,l.is_final?"🎓":"📝",l.is_final?"Examen Final del Nivel 1":"Autoexamen obligatorio",quiz.length+" preg.","#1565C0",qHtml,true);
+    qHtml+='<button class="btn" onclick="submitLessonQuiz('+l.id+')">'+(l.is_final?"🎓 Presentar Examen Final Nivel "+lv:"✅ Presentar autoexamen y sincronizar tablero")+'</button>';
+    h+=foldBtn("dl_quiz_"+l.id,l.is_final?"🎓":"📝",l.is_final?"Examen Final del Nivel "+lv:"Autoexamen obligatorio",quiz.length+" preg.","#1565C0",qHtml,true);
   }else if(hasIframeExam && !done){
     h+='<div class="alert">🔒 <b>Autoexamen requerido:</b> Completa y aprueba el autoexamen interactivo de arriba (mínimo 70%) para sincronizar automáticamente el tablero y habilitar la siguiente lección.</div>';
   }else if(!done && !hasIframeExam){
@@ -3221,7 +3237,10 @@ function renderLessonReader(l,list){
   return h;
 }
 async function submitLessonQuiz(lessonId){
-  var list=n1Lessons(),l=list.filter(function(x){return x.id===lessonId})[0];if(!l)return;
+  var lv=S.dl_lv||1;
+  var list=levelLessons(lv),l=list.filter(function(x){return x.id===lessonId})[0];
+  if(!l){l=DL.filter(function(x){return x.id===lessonId})[0];}
+  if(!l)return;
   var quiz=Array.isArray(l.quiz)?l.quiz:[];
   for(var i=0;i<quiz.length;i++){
     if(S.dl_ans[i]===undefined){toast("Responde todas las preguntas antes de presentar el autoexamen");return}
@@ -3230,26 +3249,35 @@ async function submitLessonQuiz(lessonId){
   await markLessonComplete(lessonId);
 }
 async function markLessonComplete(lessonId){
-  var list=n1Lessons(),idx=list.findIndex(function(x){return x.id===lessonId}),l=list[idx];if(!l)return;
-  var badge=l.is_final?"🛡️ Escudo de la Fe · Nivel 1 Completado":(l.step===0?"Base Previa 1 aprobada":"Lección "+l.step+" completada");
-  var nextStep=idx+1<list.length?Math.max(1,list[idx+1].step):Math.min(8,(l.step||1)+1);
+  var lv=S.dl_lv||1;
+  var list=levelLessons(lv),idx=list.findIndex(function(x){return x.id===lessonId}),l=list[idx];
+  if(!l){
+    l=DL.filter(function(x){return x.id===lessonId})[0];
+    if(!l)return;
+    lv=l.level||1;
+    list=levelLessons(lv);
+    idx=list.findIndex(function(x){return x.id===lessonId});
+  }
+  var maxStepLv=lv===1?8:12;
+  var badge=l.is_final?("🛡️ Escudo de la Fe · Nivel "+lv+" Completado"):(lv===1&&l.step===0?"Base Previa 1 aprobada":"Nivel "+lv+" · Lección "+l.step+" completada");
+  var nextStep=idx+1<list.length?Math.max(1,list[idx+1].step):Math.min(maxStepLv,(l.step||1)+1);
   saveLocalLessonDone(l.id);
   if(l.id>0&&SB&&U){
     await SB.from("disciple_progress").upsert({
       user_id:U.id,
       lesson_id:l.id,
-      level:l.level,
+      level:lv,
       step:l.step,
       is_final:!!l.is_final,
       score:100,
       badge:badge
     },{onConflict:"user_id,lesson_id"});
   }
-  await syncPersonBoardFromLesson(l.level||1,nextStep,!!l.is_final,badge);
+  await syncPersonBoardFromLesson(lv,nextStep,!!l.is_final,badge);
   if(SB&&U)await load();
   S.dl_ans={};
   if(l.is_final){
-    toast("🎉 ¡Felicitaciones! Aprobaste el Nivel 1 y se sincronizó tu tablero.");
+    toast("🎉 ¡Felicitaciones! Aprobaste el Nivel "+lv+" y se sincronizó tu tablero.");
     S.dl_open=null;
   }else if(idx+1<list.length){
     toast("✅ ¡Aprobado y sincronizado con el tablero! Se habilitó la siguiente lección.");
@@ -3260,77 +3288,111 @@ async function markLessonComplete(lessonId){
   }
   draw();
 }
-function renderGradCard(gName){
+function renderGradCard(gName,lv){
+  var targetLv=parseInt(lv,10)||1;
+  var lvTitles={1:"Nivel 1 · Fundamentos de la Fe",2:"Nivel 2 · Crecimiento y Servicio",3:"Nivel 3 · Liderazgo y Multiplicación"};
   var fechaGrad=new Date().toLocaleDateString("es-CO",{day:"numeric",month:"long",year:"numeric"});
-  return'<div class="grad-card"><div style="font-size:42px">🛡️🎓</div><p style="margin:4px 0;font-size:14px;letter-spacing:1.5px;text-transform:uppercase;font-weight:700;color:#8A5A2B">Iglesia ICCVGD · Discipulado</p><h3 style="font-size:24px;margin:6px 0;color:#1565C0">Certificado de Nivel 1</h3><p style="margin:6px 0;font-size:16px">Se otorga a:</p><input id="grad_in" value="'+esc(gName)+'" oninput="S.grad_name=this.value" style="text-align:center;font:700 20px Georgia,serif;border:1px dashed #8A5A2B;background:rgba(255,255,255,.7);color:#1F2430;margin:4px 0"><p style="margin:8px 0 4px;font-size:16px">Por haber completado satisfactoriamente el <b>Nivel 1 · Fundamentos de la Fe</b> (100%).</p><p style="margin:4px 0;font-size:14px;color:#59606E">Fecha: '+fechaGrad+'</p><button class="btn sm no-print" style="background:#8A5A2B;margin-top:8px" onclick="window.print()">🖨️ Guardar / Imprimir Certificado</button></div>';
+  return'<div class="grad-card"><div style="font-size:42px">🛡️🎓</div><p style="margin:4px 0;font-size:14px;letter-spacing:1.5px;text-transform:uppercase;font-weight:700;color:#8A5A2B">Iglesia ICCVGD · Discipulado</p><h3 style="font-size:24px;margin:6px 0;color:#1565C0">Certificado de Nivel '+targetLv+'</h3><p style="margin:6px 0;font-size:16px">Se otorga a:</p><input id="grad_in" value="'+esc(gName)+'" oninput="S.grad_name=this.value" style="text-align:center;font:700 20px Georgia,serif;border:1px dashed #8A5A2B;background:rgba(255,255,255,.7);color:#1F2430;margin:4px 0"><p style="margin:8px 0 4px;font-size:16px">Por haber completado satisfactoriamente el <b>'+(lvTitles[targetLv]||("Nivel "+targetLv))+'</b> (100%).</p><p style="margin:4px 0;font-size:14px;color:#59606E">Fecha: '+fechaGrad+'</p><button class="btn sm no-print" style="background:#8A5A2B;margin-top:8px" onclick="window.print()">🖨️ Guardar / Imprimir Certificado</button></div>';
 }
 function renderDiscipuladoHub(embedded){
-  var list=n1Lessons();
+  var myPersonRec=findMyDiscipleRecord();
+  if(!S.dl_lv){
+    S.dl_lv=(myPersonRec&&myPersonRec.level>=1&&myPersonRec.level<=3)?myPersonRec.level:1;
+  }
+  var curLv=S.dl_lv||1;
+  var list=levelLessons(curLv);
   if(S.dl_open!==null){
     var cur=list.filter(function(x){return x.id===S.dl_open})[0];
+    if(!cur){
+      cur=DL.filter(function(x){return x.id===S.dl_open})[0];
+      if(cur){S.dl_lv=cur.level||1;curLv=S.dl_lv;list=levelLessons(curLv);}
+    }
     if(cur)return renderLessonReader(cur,list);
     S.dl_open=null;
   }
   var stepsOnly=list.filter(function(x){return !x.is_final});
-  var doneCount=stepsOnly.filter(function(x){return isLessonDone(x.id)}).length;
+  var doneCount=stepsOnly.filter(function(x){return isLessonDone(x.id,curLv)}).length;
   var finalItem=list.filter(function(x){return x.is_final})[0];
-  var graduated=finalItem&&isLessonDone(finalItem.id);
+  var graduated=finalItem&&isLessonDone(finalItem.id,curLv);
   var pct=stepsOnly.length?Math.round((doneCount/stepsOnly.length)*100):0;
   if(!S.grad_name)S.grad_name=ME.name||U.email;
-  var myPersonRec=findMyDiscipleRecord();
+
+  var LV_META={
+    1:{icon:"📘",name:"Nivel 1 · Básico",col:"#1565C0"},
+    2:{icon:"📗",name:"Nivel 2 · Crecimiento",col:"#00897B"},
+    3:{icon:"📙",name:"Nivel 3 · Liderazgo",col:"#8E4FC7"}
+  };
 
   var h=embedded?'<button class="btn alt no-print" style="margin:8px 0" onclick="S.dl_view=null;draw()">← Volver al Tablero de seguimiento</button>':'';
   h+='<div class="card"><h3>📖 Discipulado · Ruta Progresiva Sincronizada</h3>';
-  h+='<p class="note">Tu avance en las lecciones y autoexámenes se sincroniza automáticamente con el <b>Tablero de Discipulado</b>'+(myPersonRec&&myPersonRec.lvl?' (Estado actual: <b>'+esc(myPersonRec.lvl)+'</b>)':'')+'.</p>';
-  h+='<div class="pbar"><i style="width:'+pct+'%"></i></div>';
-  h+='<small><b>'+doneCount+' de '+stepsOnly.length+' aprobadas ('+pct+'%)</b></small>';
-  if(graduated)h+='<div style="margin-top:8px"><span class="badge">🛡️ Escudo de la Fe · Nivel 1 Completado</span></div>';
-  else if(doneCount>0)h+='<div style="margin-top:8px"><span class="badge">🌱 En progreso ('+doneCount+'/'+stepsOnly.length+')</span></div>';
+  h+='<p class="note">Tu avance en las lecciones y autoexámenes de los Niveles 1, 2 y 3 se sincroniza automáticamente con el <b>Tablero de Discipulado</b>'+(myPersonRec&&myPersonRec.lvl?' (Estado actual: <b>'+esc(myPersonRec.lvl)+'</b>)':'')+'.</p>';
+
+  // Selector de Niveles 1, 2 y 3
+  h+='<div class="chips" style="margin:10px 0">';
+  [1,2,3].forEach(function(lvNum){
+    var m=LV_META[lvNum];
+    var cnt=levelLessons(lvNum).length;
+    h+='<button class="chip" aria-pressed="'+(curLv===lvNum)+'" onclick="S.dl_lv='+lvNum+';S.dl_open=null;S.dl_ans={};draw()">'+m.icon+' Nivel '+lvNum+' ('+cnt+')</button>';
+  });
+  h+='</div>';
+
+  h+='<div class="pbar"><i style="width:'+pct+'%;background:'+LV_META[curLv].col+'"></i></div>';
+  h+='<small><b>'+LV_META[curLv].name+': '+doneCount+' de '+stepsOnly.length+' aprobadas ('+pct+'%)</b></small>';
+  if(graduated)h+='<div style="margin-top:8px"><span class="badge">🛡️ Escudo de la Fe · Nivel '+curLv+' Completado</span></div>';
+  else if(doneCount>0)h+='<div style="margin-top:8px"><span class="badge">🌱 Nivel '+curLv+' en progreso ('+doneCount+'/'+stepsOnly.length+')</span></div>';
   var myAssignedBadges=myPersonRec?getDiscipleBadges(myPersonRec.id):[];
   if(myAssignedBadges.length){
     h+='<div style="margin-top:8px"><b>🏅 Tus insignias otorgadas:</b><br>'+myAssignedBadges.map(function(bg){return'<span class="badge-chip">'+esc(bg)+'</span>'}).join("")+'</div>';
   }
   if(isPastor()){
-    h+='<button class="btn alt no-print" onclick="S.dl_view=\'editor\';S.dl_ed=null;draw()">✏️ Administrar / Subir Lecciones (Pastor)</button>';
+    h+='<button class="btn alt no-print" onclick="S.dl_view=\'editor\';S.dl_ed=null;draw()">✏️ Administrar / Subir Lecciones (Niveles 1, 2 y 3)</button>';
   }
   h+='</div>';
 
   if(graduated){
-    h+=renderGradCard(S.grad_name);
+    h+=renderGradCard(S.grad_name,curLv);
+  }
+
+  if(!list.length){
+    h+='<div class="card"><p class="note">Aún no hay lecciones cargadas para el <b>Nivel '+curLv+'</b>.'+(isPastor()?' Toca el botón <b>Administrar / Subir Lecciones</b> para crear la Lección 1 del Nivel '+curLv+'.':' El pastor las habilitará próximamente.')+'</p></div>';
+    return h;
   }
 
   var stepsHtml=list.map(function(l,idx){
-    var unlocked=canOpenLesson(idx,list);
-    var done=isLessonDone(l.id);
+    var unlocked=canOpenLesson(idx,list,curLv);
+    var done=isLessonDone(l.id,curLv);
     var stText=done?"Autoexamen aprobado ✓ · Sincronizado en tablero":(unlocked?"Habilitada · Ver y presentar autoexamen":"Bloqueada · Presenta el autoexamen anterior");
     var icon=l.is_final?"🎓":(done?"✅":(unlocked?"📖":"🔒"));
-    var bg=l.is_final?"#D6336C":(done?"#2F9E5B":(unlocked?"#1565C0":"#90A4AE"));
-    var itemTitle=l.is_final?esc(l.title):(l.step===0?esc(l.title):"Lección "+l.step+": "+esc(l.title));
+    var bg=l.is_final?"#D6336C":(done?"#2F9E5B":(unlocked?LV_META[curLv].col:"#90A4AE"));
+    var itemTitle=l.is_final?esc(l.title):((curLv===1&&l.step===0)?esc(l.title):"Lección "+l.step+": "+esc(l.title));
     return'<div class="card no-print"><button class="row" style="border:0;background:none;padding:0;opacity:'+(unlocked?1:.55)+'" onclick="'+(unlocked?'S.dl_open='+l.id+';S.dl_ans={};draw()':'toast(\'Debes presentar y aprobar el autoexamen anterior para ver esta lección\')')+'">'+
       '<span class="av" style="background:'+bg+'">'+icon+'</span>'+
       '<span class="grow"><b>'+itemTitle+'</b><small>'+stText+'</small></span>'+
       '<span class="pill" style="background:'+bg+'">'+(l.is_final?"Final":(done?"Aprobada":(unlocked?"Abrir":"Bloqueada")))+'</span>'+
       '</button></div>';
   }).join("");
-  h+=foldBtn("dl_list","📚","Base Previa 1 y Lecciones",list.length,"#1565C0",stepsHtml,true);
+  h+=foldBtn("dl_list_lv"+curLv,"📚","Lecciones de "+LV_META[curLv].name,list.length,LV_META[curLv].col,stepsHtml,true);
   return h;
 }
 
-// ===== EDITOR DE LECCIONES PARA EL PASTOR =====
+// ===== EDITOR DE LECCIONES PARA EL PASTOR (NIVELES 1, 2 Y 3) =====
 function openLessonEditor(id){
+  var curLv=S.dl_lv||1;
   if(id===0){
-    var nextStep=n1Lessons().filter(function(x){return !x.is_final}).length+1;
-    S.dl_ed={id:0,level:1,step:nextStep,title:"",content_html:"",is_final:false};
+    var nextStep=levelLessons(curLv).filter(function(x){return !x.is_final&&x.step>0}).length+1;
+    S.dl_ed={id:0,level:curLv,step:nextStep,title:"",content_html:"",is_final:false};
     S.dl_q=[{q:"",o:["","",""],a:0}];
   }else{
     var l=DL.filter(function(x){return x.id===id})[0];if(!l)return;
     S.dl_ed=Object.assign({},l);
+    S.dl_ed.level=l.level||curLv;
     S.dl_q=Array.isArray(l.quiz)&&l.quiz.length?JSON.parse(JSON.stringify(l.quiz)):[{q:"",o:["","",""],a:0}];
   }
   draw();
 }
 function syncEditorDraft(){
   if(!S.dl_ed)return;
+  if($("ed_lv"))S.dl_ed.level=parseInt($("ed_lv").value)||1;
   if($("ed_step"))S.dl_ed.step=parseInt($("ed_step").value)||1;
   if($("ed_fin"))S.dl_ed.is_final=$("ed_fin").checked;
   if($("ed_tit"))S.dl_ed.title=$("ed_tit").value;
@@ -3342,24 +3404,33 @@ function syncEditorDraft(){
   });
 }
 function renderLessonEditor(){
-  var h='<button class="btn alt" style="margin:8px 0" onclick="S.dl_view=\'lessons\';S.dl_ed=null;draw()">← Volver a Lecciones Nivel 1</button>';
+  var curLv=S.dl_lv||1;
+  var h='<button class="btn alt" style="margin:8px 0" onclick="S.dl_view=\'lessons\';S.dl_ed=null;draw()">← Volver a Lecciones Nivel '+curLv+'</button>';
   if(S.dl_ed===null){
-    var list=n1Lessons();
-    h+='<div class="card"><h3>✏️ Editor de Lecciones · Nivel 1</h3><p class="note">Aquí puedes subir, ordenar o editar cada paso y sus preguntas de autoexamen. Los cambios se reflejan de inmediato.</p><button class="btn" onclick="openLessonEditor(0)">➕ Nueva lección / paso</button></div>';
+    var list=levelLessons(curLv);
+    h+='<div class="card"><h3>✏️ Editor de Lecciones · Niveles 1, 2 y 3</h3><p class="note">Selecciona el nivel para subir, ordenar o editar cada lección y sus preguntas de autoexamen.</p>';
+    h+='<div class="chips" style="margin:8px 0">';
+    [1,2,3].forEach(function(lvNum){
+      h+='<button class="chip" aria-pressed="'+(curLv===lvNum)+'" onclick="S.dl_lv='+lvNum+';draw()">Nivel '+lvNum+' ('+levelLessons(lvNum).length+')</button>';
+    });
+    h+='</div>';
+    h+='<button class="btn" onclick="openLessonEditor(0)">➕ Nueva lección en Nivel '+curLv+'</button></div>';
     h+=list.length?list.map(function(l){
-      return'<div class="card row"><span class="av" style="background:'+(l.is_final?"#D6336C":"#1565C0")+'">'+(l.is_final?"🎓":l.step)+'</span><span class="grow"><b>'+(l.is_final?esc(l.title):"Paso "+l.step+": "+esc(l.title))+'</b><small>'+((l.quiz||[]).length)+' pregunta(s) en autoexamen</small></span><button class="chip" onclick="openLessonEditor('+l.id+')">Editar</button></div>';
-    }).join(""):'<p class="note">Aún no hay pasos creados. Toca <b>Nueva lección / paso</b> para subir el Paso 1.</p>';
+      return'<div class="card row"><span class="av" style="background:'+(l.is_final?"#D6336C":"#1565C0")+'">'+(l.is_final?"🎓":l.step)+'</span><span class="grow"><b>'+(l.is_final?esc(l.title):"Paso "+l.step+": "+esc(l.title))+'</b><small>Nivel '+(l.level||curLv)+' · '+((l.quiz||[]).length)+' pregunta(s) en autoexamen</small></span>'+(l.id>0?'<button class="chip" onclick="openLessonEditor('+l.id+')">Editar</button>':'<span class="pill" style="background:#2F9E5B">Base fija</span>')+'</div>';
+    }).join(""):'<p class="note">Aún no hay pasos creados en el Nivel '+curLv+'. Toca <b>Nueva lección en Nivel '+curLv+'</b> para subir el Paso 1.</p>';
     return h;
   }
   var e=S.dl_ed;
-  h+='<div class="card"><h3>'+(e.id?"Editar lección":"Nueva lección · Nivel 1")+'</h3>';
-  h+='<label>Número de paso</label><input id="ed_step" type="number" min="1" max="20" value="'+e.step+'">';
-  h+='<label style="display:flex;gap:8px;align-items:center"><input id="ed_fin" type="checkbox" style="width:22px;height:22px"'+(e.is_final?" checked":"")+'> Es el Resumen + Examen Final del Nivel 1</label>';
+  var edLv=e.level||curLv;
+  h+='<div class="card"><h3>'+(e.id?"Editar lección":"Nueva lección · Nivel "+edLv)+'</h3>';
+  h+='<label>Nivel del discipulado</label><select id="ed_lv"><option value="1"'+(edLv===1?" selected":"")+'>📘 Nivel 1 · Básico</option><option value="2"'+(edLv===2?" selected":"")+'>📗 Nivel 2 · Crecimiento</option><option value="3"'+(edLv===3?" selected":"")+'>📙 Nivel 3 · Liderazgo</option></select>';
+  h+='<label>Número de paso / lección</label><input id="ed_step" type="number" min="0" max="20" value="'+e.step+'">';
+  h+='<label style="display:flex;gap:8px;align-items:center"><input id="ed_fin" type="checkbox" style="width:22px;height:22px"'+(e.is_final?" checked":"")+'> Es el Resumen + Examen Final del Nivel '+edLv+'</label>';
   h+='<label>Título de la lección</label><input id="ed_tit" value="'+esc(e.title)+'" placeholder="Ej. Una nueva vida en Cristo">';
-  h+='<label>Contenido / Enseñanza (puedes pegar texto o etiquetas HTML como &lt;p&gt;, &lt;b&gt;, &lt;blockquote&gt;)</label><textarea id="ed_cnt" rows="7" placeholder="Escribe aquí la enseñanza bíblica del paso...">'+esc(e.content_html)+'</textarea>';
+  h+='<label>Contenido / Enseñanza (puedes pegar texto, HTML o &lt;iframe src="..."&gt;)</label><textarea id="ed_cnt" rows="7" placeholder="Escribe aquí la enseñanza bíblica del paso...">'+esc(e.content_html)+'</textarea>';
   h+='</div>';
 
-  h+='<div class="card"><h3>📝 Preguntas del Autoexamen</h3><p class="note">Configura las preguntas que el discípulo debe aprobar para desbloquear el siguiente paso.</p>';
+  h+='<div class="card"><h3>📝 Preguntas del Autoexamen</h3><p class="note">Configura las preguntas que el discípulo debe aprobar para desbloquear el siguiente paso (si usas un autoexamen HTML externo en iframe, puedes dejar esto vacío).</p>';
   S.dl_q.forEach(function(q,qi){
     h+='<div style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px">';
     h+='<div style="display:flex;justify-content:space-between;align-items:center"><b>Pregunta '+(qi+1)+'</b>'+(S.dl_q.length>1?'<button class="chip" onclick="syncEditorDraft();S.dl_q.splice('+qi+',1);draw()">Quitar</button>':'')+'</div>';
@@ -3385,12 +3456,14 @@ async function saveLessonEditor(){
   var cleanQuiz=S.dl_q.filter(function(q){return q.q.trim()&&q.o.some(function(x){return x.trim()})}).map(function(q){
     return{q:q.q.trim(),o:q.o.map(function(x){return x.trim()||"—"}),a:q.a}
   });
-  var payload={level:1,step:e.step,title:e.title.trim(),content_html:e.content_html.trim(),quiz:cleanQuiz,is_final:!!e.is_final,updated_at:new Date().toISOString()};
+  var targetLv=parseInt(e.level,10)||1;
+  var payload={level:targetLv,step:e.step,title:e.title.trim(),content_html:e.content_html.trim(),quiz:cleanQuiz,is_final:!!e.is_final,updated_at:new Date().toISOString()};
   var r=e.id?await SB.from("disciple_lessons").update(payload).eq("id",e.id):await SB.from("disciple_lessons").insert(payload);
   if(r.error){toast("No se pudo guardar: "+r.error.message);return}
+  S.dl_lv=targetLv;
   await load();
   S.dl_ed=null;
-  toast("Lección guardada");
+  toast("Lección guardada en Nivel "+targetLv);
   draw();
 }
 async function deleteLessonEditor(id){
@@ -3736,11 +3809,12 @@ function draw(){
   var aq=$("aq");if(aq)aq.oninput=function(){S.aq=aq.value;var p=aq.selectionStart;draw();var n=$("aq");if(n){n.focus();n.setSelectionRange(p,p)}}
 }
 
-// ===== RECEPTOR postMessage + RESPALDO localStorage + SINCRONIZACIÓN TABLERO-LECCIONES =====
+// ===== RECEPTOR postMessage + RESPALDO localStorage + SINCRONIZACIÓN TABLERO-LECCIONES (NIVELES 1, 2 Y 3) =====
 var EXAM_NEXT_MAP = {
-  "N1P1": { nextStep: 1, nextTitle: "Lección 1", badgeFallback: "🏅 Insignia de Identidad · N1P1" },
-  "N1P1_Autoexamen": { nextStep: 1, nextTitle: "Lección 1", badgeFallback: "🏅 Insignia de Identidad · N1P1" },
-  "Ex/N1P1_Autoexamen.html": { nextStep: 1, nextTitle: "Lección 1", badgeFallback: "🏅 Insignia de Identidad · N1P1" }
+  "BASPRE1": { level: 1, step: 0, nextStep: 1, nextTitle: "Lección 1", badgeFallback: "🏅 Insignia de Identidad · Base Previa 1" },
+  "N1P1": { level: 1, step: 1, nextStep: 2, nextTitle: "Lección 2", badgeFallback: "🏅 Insignia de Identidad · N1P1" },
+  "N1P1_Autoexamen": { level: 1, step: 1, nextStep: 2, nextTitle: "Lección 2", badgeFallback: "🏅 Insignia de Identidad · N1P1" },
+  "Ex/N1P1_Autoexamen.html": { level: 1, step: 1, nextStep: 2, nextTitle: "Lección 2", badgeFallback: "🏅 Insignia de Identidad · N1P1" }
 };
 
 function normalizeExamLessonKey(rawId) {
@@ -3756,6 +3830,18 @@ function resolveNextLessonForExam(rawId) {
   if (EXAM_NEXT_MAP[s]) return EXAM_NEXT_MAP[s];
   var norm = normalizeExamLessonKey(s);
   if (EXAM_NEXT_MAP[norm]) return EXAM_NEXT_MAP[norm];
+  var mRes = norm.match(/^N(\d+)RESGEN$/i);
+  if (mRes) {
+    var rLv = parseInt(mRes[1], 10);
+    return {
+      level: rLv,
+      step: rLv === 1 ? 8 : 12,
+      nextStep: 1,
+      isFinal: true,
+      nextTitle: "Nivel " + (rLv + 1) + " · Paso 1",
+      badgeFallback: "🛡️ Escudo de la Fe · Nivel " + rLv + " Completado"
+    };
+  }
   var m = norm.match(/^N(\d+)P(\d+)$/i);
   if (m) {
     var lv = parseInt(m[1], 10);
@@ -3764,11 +3850,11 @@ function resolveNextLessonForExam(rawId) {
       level: lv,
       step: st,
       nextStep: st + 1,
-      nextTitle: "Nivel " + lv + " · Paso " + (st + 1),
+      nextTitle: "Nivel " + lv + " · Lección " + (st + 1),
       badgeFallback: "🏅 Insignia de Identidad · " + norm
     };
   }
-  return { level: 1, step: 0, nextStep: 1, nextTitle: "Siguiente lección", badgeFallback: "🏅 Insignia de Identidad" };
+  return { level: 1, step: 1, nextStep: 2, nextTitle: "Lección 2", badgeFallback: "🏅 Insignia de Identidad" };
 }
 
 function getExamGradesStore() {
@@ -3792,12 +3878,18 @@ async function persistExamApproval(payload) {
   if (!aprobado) return false;
 
   var cfg = resolveNextLessonForExam(rawLessonId);
+  var targetLv = parseInt(payload.level, 10) || cfg.level || 1;
+  var completedStep = payload.step != null ? parseInt(payload.step, 10) : cfg.step;
+  var nextStep = payload.nextStep != null ? parseInt(payload.nextStep, 10) : cfg.nextStep;
+  var isFinalExam = !!(payload.isFinal || cfg.isFinal);
   var userScope = (U && U.id) ? U.id : "local";
 
   // 1. Guardar nota en localStorage (y respaldo por usuario)
   var gradeEntry = {
     lessonId: rawLessonId,
     normKey: normKey,
+    level: targetLv,
+    step: completedStep,
     nota: nota,
     aprobado: true,
     medalla: payload.medalla || (nota >= 95 ? "Diamante" : (nota >= 85 ? "Oro" : (nota >= 75 ? "Plata" : "Bronce"))),
@@ -3819,6 +3911,7 @@ async function persistExamApproval(payload) {
   var badgeRecord = {
     lessonId: rawLessonId,
     normKey: normKey,
+    level: targetLv,
     insignia: badgeBase,
     nivel: badgeLevel,
     estrella: hasStar,
@@ -3834,26 +3927,30 @@ async function persistExamApproval(payload) {
   var unlocked = getUnlockedLessonsStore();
   unlocked[normKey] = {
     unlockedNext: true,
-    nextStep: cfg.nextStep,
+    level: targetLv,
+    nextStep: nextStep,
     nextTitle: cfg.nextTitle,
     sourceLessonId: rawLessonId,
     unlockedAt: new Date().toISOString()
   };
-  unlocked["step_" + cfg.nextStep] = true;
+  unlocked["lv" + targetLv + "_step_" + nextStep] = true;
+  if (targetLv === 1) unlocked["step_" + nextStep] = true;
   lset("unlocked_lessons", unlocked);
 
   try {
     var matchedLessons = DL.filter(function(l) {
-      return l.level === (cfg.level || 1) && (l.step === 0 || l.step === cfg.step || (l.title && l.title.toUpperCase().indexOf(normKey) > -1));
+      return (l.level || 1) === targetLv && (l.step === completedStep || (targetLv === 1 && l.step === 0) || (l.title && l.title.toUpperCase().indexOf(normKey) > -1));
     });
     matchedLessons.forEach(function(l) { saveLocalLessonDone(l.id); });
-    if (normKey === "N1P1") {
+    if (targetLv === 1 && completedStep >= 1) {
       saveLocalLessonDone(-101);
-      var step1Lesson = DL.filter(function(l) { return l.level === 1 && l.step === 1 && !l.is_final; })[0];
-      if (step1Lesson) {
-        saveLocalLessonDone(step1Lesson.id);
-        S.dl_open = step1Lesson.id;
-      }
+    }
+    var nextLessonObj = DL.filter(function(l) {
+      return (l.level || 1) === targetLv && !l.is_final && l.step === nextStep;
+    })[0];
+    if (nextLessonObj) {
+      S.dl_lv = targetLv;
+      S.dl_open = nextLessonObj.id;
     }
   } catch (e) {}
 
@@ -3861,20 +3958,20 @@ async function persistExamApproval(payload) {
   if (SB && U) {
     try {
       var targetLesson = DL.filter(function(l) {
-        return l.level === (cfg.level || 1) && (l.step === 0 || l.step === cfg.step || (l.title && l.title.toUpperCase().indexOf(normKey) > -1));
+        return (l.level || 1) === targetLv && (l.step === completedStep || (l.title && l.title.toUpperCase().indexOf(normKey) > -1));
       })[0];
       if (targetLesson && targetLesson.id > 0) {
         await SB.from("disciple_progress").upsert({
           user_id: U.id,
           lesson_id: targetLesson.id,
-          level: targetLesson.level,
+          level: targetLv,
           step: targetLesson.step,
           is_final: !!targetLesson.is_final,
           score: nota,
           badge: badgeFormatted
         }, { onConflict: "user_id,lesson_id" });
       }
-      await syncPersonBoardFromLesson(cfg.level || 1, cfg.nextStep, !!payload.isFinal, badgeFormatted);
+      await syncPersonBoardFromLesson(targetLv, nextStep, isFinalExam, badgeFormatted);
       await load();
     } catch (e) {}
   }
@@ -3915,7 +4012,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.11.27.4";
+var APP_VERSION = "2026.11.28.1";
 var _swReloading = false;
 
 (function cleanUpdQuery(){
