@@ -1,7 +1,11 @@
-const CACHE_NAME = "iccvgd-v2026.11.28.2";
+const CACHE_NAME = "iccvgd-2026-11-29-3";
+const ASSETS = ["./", "./index.html", "./manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)).catch(() => {})
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -24,27 +28,34 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  // Network-first para HTML / navegación para que todo el equipo reciba cambios al instante
-  if (req.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/")) {
+  if (req.mode === "navigate" || url.pathname.endsWith("index.html") || url.pathname.endsWith(".html")) {
     event.respondWith(
       fetch(req, { cache: "no-store" })
         .then((res) => {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, copy));
+          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
           return res;
         })
-        .catch(() => caches.match(req))
+        .catch(() => caches.match(req).then((r) => r || caches.match("./index.html")))
     );
     return;
   }
 
   event.respondWith(
-    fetch(req)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE_NAME).then((c) => c.put(req, copy));
-        return res;
-      })
-      .catch(() => caches.match(req))
+    caches.match(req).then((cached) => cached || fetch(req))
+  );
+});
+
+self.addEventListener("push", (event) => {
+  let data = { title: "Iglesia ICCVGD", body: "Tienes una nueva notificación." };
+  try {
+    if (event.data) data = Object.assign(data, event.data.json());
+  } catch (e) {}
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: "./icon-192.png",
+      badge: "./icon-192.png"
+    })
   );
 });

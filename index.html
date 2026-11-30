@@ -622,6 +622,12 @@ function isDiscipulador(){return hasRole("discipulador")}
 function isMiembro(){return hasRole("miembro")}
 function isServidor(){return hasRole("servidor")||isWorshipAsis()||isServersLeader()}
 function canEditFinanzas(){return isPastor()}
+function isOnlyDiscipulo(){
+  return hasRole("discipulo") && !isPastor() && !isDiscipulador() && !isCellLeaderOrAsst() && !isCoordinador() && !isLider();
+}
+function canAccessLessonsAndExams(){
+  return !isOnlyDiscipulo();
+}
 
 // ===== BOTONES PLEGABLES DE IDENTIDAD PARA EVITAR SATURACIÓN =====
 var FOLDS={};
@@ -1670,7 +1676,7 @@ var RT={
   discipulador:["ini","reg","alabanza","retiro","panel","cel","tabl","inf","rend","com","retos"],
   servidor:["ini","reg","alabanza","retiro","panel","cel","tabl","inf","rend","com","retos"],
   miembro:["ini","reg","alabanza","retiro","panel","cel","tabl","inf","rend","com","retos"],
-  discipulo:["ini","reg","alabanza","retiro","panel","cel","tabl","inf","rend","com","retos"]
+  discipulo:["ini","reg","alabanza","retiro","panel","cel","inf","rend","com","retos"]
 };
 function allowedTabsForMe(){
   var out=[];
@@ -1832,7 +1838,11 @@ function renderLuxuryCardsSection(allB){
         +'</div>';
     }
   }
-  return foldBtn("tbl_lux","👑","Tarjetas de Lujo · Propósito y Resúmenes de Nivel","3 Niveles","#D4AF37",inner,true);
+  return '<div class="card" style="border:2px solid #D4AF37;margin:8px 0 12px">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">'
+    +'<b style="font-size:17px">👑 Tarjetas de Lujo · Propósito y Resúmenes de Nivel</b>'
+    +'<button class="chip" style="padding:5px 11px;font-size:14px" onclick="S.tbl_lux_open=false;draw()">▲ Ocultar</button>'
+    +'</div>'+inner+'</div>';
 }
 
 // ===== GESTIÓN DE MÚLTIPLES DISCIPULADORES POR DISCÍPULO =====
@@ -2860,7 +2870,10 @@ function renderDiscipleCardInBoard(p,tc,st,cid,sStyle,codeMap){
 }
 
 function tablero(){
-  if(ME.role==="discipulo")return renderDiscipuladoHub(false);
+  if(!canAccessLessonsAndExams()){
+    return '<button class="btn alt no-print" style="margin:8px 0" onclick="switchTab(\'ini\')">← Volver a Inicio</button>'
+      +'<div class="card t-ambar"><h3>🔒 Acceso restringido</h3><p class="note">Las lecciones de discipulado, los autoexámenes y el tablero están habilitados únicamente para el equipo autorizado (pastor, líderes y discipuladores).</p></div>';
+  }
   if(S.dl_view==="editor"&&isPastor())return renderLessonEditor();
   if(S.dl_view==="lessons")return renderDiscipuladoHub(true);
   if(S.tb)return tform();
@@ -2868,12 +2881,38 @@ function tablero(){
   var allB=P.filter(function(p){return p.level});
   var codeMap=buildDiscipleCodeMap(allB);
   var B=S.tb_disc_filter==="mios"?allB.filter(function(p){return canMove(p)}):allB;
+  var myCount=allB.filter(function(p){return canMove(p)}).length;
+  var luxOpen=!!S.tbl_lux_open;
 
-  var h='<div class="card"><h3>🗂️ Tablero de Discipulado (Niveles 1, 2 y 3)</h3><p class="note">Todas las lecciones de cada nivel aparecen en su celda con su color correspondiente. Cuando hay más de un discípulo en una lección, se agrupan en un desplegable para mantener el tablero limpio.</p><button class="btn alt" style="margin:0" onclick="S.dl_view=\'lessons\';S.dl_open=null;draw()">📖 Lecciones de Discipulado</button>';
-  h+='<div class="chips" style="margin-top:8px"><button class="chip" aria-pressed="'+(S.tb_disc_filter==="todos")+'" onclick="S.tb_disc_filter=\'todos\';draw()">👥 Todos ('+allB.length+')</button><button class="chip" aria-pressed="'+(S.tb_disc_filter==="mios")+'" onclick="S.tb_disc_filter=\'mios\';draw()">★ Mis discípulos</button></div></div>';
+  var h='<div class="card" style="padding:14px 16px;margin-bottom:8px"><h3>🗂️ Tablero de Discipulado (Niveles 1, 2 y 3)</h3><p class="note" style="margin:4px 0 0">Todas las lecciones de cada nivel aparecen en su columna con su color correspondiente.</p></div>';
 
-  // Tarjetas de lujo con propósito del discipulado y resúmenes de cada nivel
-  h+=renderLuxuryCardsSection(allB);
+  // Botón 2x2: Lecciones y Desplegable de Tarjetas de Lujo en la fila superior + filtros de discípulos en la fila inferior
+  h+='<div class="ala-grid" style="margin:8px 0 12px">'
+    +'<button class="ala-tile" style="min-height:108px;padding:14px 10px" onclick="S.dl_view=\'lessons\';S.dl_open=null;draw()">'
+      +'<span class="ala-ico" style="background:#1565C0;width:44px;height:44px;font-size:22px">📖</span>'
+      +'<div><span class="ala-lbl" style="font-size:16px">Lecciones</span><span class="ala-sub">Niveles 1, 2 y 3</span></div>'
+    +'</button>'
+    +'<button class="ala-tile" aria-selected="'+luxOpen+'" style="min-height:108px;padding:14px 10px" onclick="S.tbl_lux_open=!S.tbl_lux_open;draw()">'
+      +'<span class="ala-count">'+(luxOpen?"▲":"▼")+'</span>'
+      +'<span class="ala-ico" style="background:#D4AF37;width:44px;height:44px;font-size:22px">👑</span>'
+      +'<div><span class="ala-lbl" style="font-size:16px">Tarjetas de Lujo</span><span class="ala-sub">'+(luxOpen?"Ocultar tarjetas":"Propósito y niveles")+'</span></div>'
+    +'</button>'
+    +'<button class="ala-tile" aria-selected="'+(S.tb_disc_filter==="todos")+'" style="min-height:96px;padding:12px 10px" onclick="S.tb_disc_filter=\'todos\';draw()">'
+      +'<span class="ala-count">'+allB.length+'</span>'
+      +'<span class="ala-ico" style="background:#2F9E5B;width:40px;height:40px;font-size:20px">👥</span>'
+      +'<div><span class="ala-lbl" style="font-size:15px">Todos</span><span class="ala-sub">Congregación</span></div>'
+    +'</button>'
+    +'<button class="ala-tile" aria-selected="'+(S.tb_disc_filter==="mios")+'" style="min-height:96px;padding:12px 10px" onclick="S.tb_disc_filter=\'mios\';draw()">'
+      +'<span class="ala-count">'+myCount+'</span>'
+      +'<span class="ala-ico" style="background:#8E4FC7;width:40px;height:40px;font-size:20px">★</span>'
+      +'<div><span class="ala-lbl" style="font-size:15px">Mis discípulos</span><span class="ala-sub">Asignados a mí</span></div>'
+    +'</button>'
+    +'</div>';
+
+  // Tarjetas de lujo desplegables (ocultas por defecto para dar protagonismo al tablero)
+  if(luxOpen){
+    h+=renderLuxuryCardsSection(allB);
+  }
 
   // Indicadores limpios (sin atrasado ni visitar/llamar)
   var listoCnt=B.filter(function(p){return p.status==="listo"}).length;
@@ -3213,11 +3252,11 @@ var ROLE_GUIDE={
     ]
   },
   discipulo:{
-    desc:"Estás dando pasos firmes en tu fundamento en Cristo.",
+    desc:"Eres parte de la familia de la fe en Iglesia ICCVGD.",
     tips:[
-      {e:"📖",t:"Continuar tu lección y autoexamen en Discipulado",fn:"switchTab('tabl')"},
       {e:"🌅",t:"Meditar en el devocional de hoy",fn:"S.dev_modal=true;draw()"},
       {e:"🙌",t:"Enviar una petición de oración en Comunidad",fn:"switchTab('com')"},
+      {e:"🎸",t:"Consultar programación y cantos en Alabanza",fn:"switchTab('alabanza')"},
       {e:"🧩",t:"Sumar puntos en los retos bíblicos semanales",fn:"switchTab('retos')"}
     ]
   }
@@ -3330,11 +3369,17 @@ function renderSimpleInicio(ctx){
       +'<div class="hub-tile-top"><span class="hub-ico" style="background:#E07B12">📢</span><span class="hub-badge">'+totalAvisos+'</span></div>'
       +'<div><span class="hub-title">Cartelera</span><span class="hub-sub">Anuncios y eventos</span></div>'
     +'</button>'
-    +'<button class="hub-tile" onclick="switchTab(\'tabl\')">'
-      +(S.mod_notifs.tabl?'<span class="notif-dot" title="Nueva actividad"></span>':'')
-      +'<div class="hub-tile-top"><span class="hub-ico" style="background:#2F9E5B">📖</span><span class="hub-badge">Ruta</span></div>'
-      +'<div><span class="hub-title">Discipulado</span><span class="hub-sub">Lecciones y tablero</span></div>'
-    +'</button>'
+    +(canAccessLessonsAndExams()
+      ?('<button class="hub-tile" onclick="switchTab(\'tabl\')">'
+        +(S.mod_notifs.tabl?'<span class="notif-dot" title="Nueva actividad"></span>':'')
+        +'<div class="hub-tile-top"><span class="hub-ico" style="background:#2F9E5B">📖</span><span class="hub-badge">Ruta</span></div>'
+        +'<div><span class="hub-title">Discipulado</span><span class="hub-sub">Lecciones y tablero</span></div>'
+        +'</button>')
+      :('<button class="hub-tile" onclick="switchTab(\'alabanza\')">'
+        +(S.mod_notifs.alabanza?'<span class="notif-dot" title="Nueva actividad"></span>':'')
+        +'<div class="hub-tile-top"><span class="hub-ico" style="background:#2F9E5B">🎸</span><span class="hub-badge">Culto</span></div>'
+        +'<div><span class="hub-title">Alabanza</span><span class="hub-sub">Repertorio y turnos</span></div>'
+        +'</button>'))
     +'<button class="hub-tile" onclick="switchTab(\'com\')">'
       +(S.mod_notifs.com?'<span class="notif-dot" title="Nueva actividad"></span>':'')
       +'<div class="hub-tile-top"><span class="hub-ico" style="background:#8E4FC7">🙌</span><span class="hub-badge">Orar</span></div>'
@@ -3920,6 +3965,9 @@ function notifyIframeLessonContext(ifr,lessonId,level,step){
   }catch(e){}
 }
 function renderLessonReader(l,list){
+  if(!canAccessLessonsAndExams()){
+    return '<div class="card t-ambar"><h3>🔒 Acceso restringido</h3><p class="note">No tienes permiso para ver las lecciones ni responder los exámenes.</p></div>';
+  }
   var lv=l.level||S.dl_lv||1;
   var done=isLessonDone(l.id,lv);
   var quiz=Array.isArray(l.quiz)?l.quiz:[];
@@ -3959,6 +4007,7 @@ function renderLessonReader(l,list){
   return h;
 }
 async function submitLessonQuiz(lessonId){
+  if(!canAccessLessonsAndExams()){toast("No tienes permiso para responder exámenes");return}
   var lv=S.dl_lv||1;
   var list=levelLessons(lv),l=list.filter(function(x){return x.id===lessonId})[0];
   if(!l){l=DL.filter(function(x){return x.id===lessonId})[0];}
@@ -3971,6 +4020,7 @@ async function submitLessonQuiz(lessonId){
   await markLessonComplete(lessonId);
 }
 async function markLessonComplete(lessonId){
+  if(!canAccessLessonsAndExams()){toast("No tienes permiso para completar lecciones o exámenes");return}
   var lv=S.dl_lv||1;
   var list=levelLessons(lv),idx=list.findIndex(function(x){return x.id===lessonId}),l=list[idx];
   if(!l){
@@ -4017,6 +4067,9 @@ function renderGradCard(gName,lv){
   return'<div class="grad-card"><div style="font-size:42px">🛡️🎓</div><p style="margin:4px 0;font-size:14px;letter-spacing:1.5px;text-transform:uppercase;font-weight:700;color:#8A5A2B">Iglesia ICCVGD · Discipulado</p><h3 style="font-size:24px;margin:6px 0;color:#1565C0">Certificado de Nivel '+targetLv+'</h3><p style="margin:6px 0;font-size:16px">Se otorga a:</p><input id="grad_in" value="'+esc(gName)+'" oninput="S.grad_name=this.value" style="text-align:center;font:700 20px Georgia,serif;border:1px dashed #8A5A2B;background:rgba(255,255,255,.7);color:#1F2430;margin:4px 0"><p style="margin:8px 0 4px;font-size:16px">Por haber completado satisfactoriamente el <b>'+(lvTitles[targetLv]||("Nivel "+targetLv))+'</b> (100%).</p><p style="margin:4px 0;font-size:14px;color:#59606E">Fecha: '+fechaGrad+'</p><button class="btn sm no-print" style="background:#8A5A2B;margin-top:8px" onclick="window.print()">🖨️ Guardar / Imprimir Certificado</button></div>';
 }
 function renderDiscipuladoHub(embedded){
+  if(!canAccessLessonsAndExams()){
+    return '<div class="card t-ambar"><h3>🔒 Acceso restringido</h3><p class="note">No tienes permiso para ver las lecciones ni responder los exámenes.</p></div>';
+  }
   var myPersonRec=findMyDiscipleRecord();
   if(!S.dl_lv){
     S.dl_lv=(myPersonRec&&myPersonRec.level>=1&&myPersonRec.level<=3)?myPersonRec.level:1;
@@ -4734,7 +4787,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.11.29.2";
+var APP_VERSION = "2026.11.29.3";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
