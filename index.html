@@ -1089,7 +1089,12 @@ function toggleAllAsis(val){
   L.forEach(function(p){S.T[p.id]=val});
   draw();
 }
-var GR=[["damas","Damas","g1","#D6336C","👩"],["caballeros","Caballeros","g2","#1565C0","👨"],["ninos","Niños","g3","#E07B12","🧒"],["jovenes","Jóvenes","g4","#2F9E5B","🧑"],["ancianos","Ancianos","g5","#8E4FC7","🧓"],["visitantes","Visitantes","g6","#00897B","👋"]];var DZ=["diezmadores","Diezmadores","g7","#D4AF37","🪙"];
+var GR=[["damas","Damas","g1","#D6336C","👩"],["caballeros","Caballeros","g2","#1565C0","👨"],["ninos","Niños","g3","#E07B12","🧒"],["jovenes","Jóvenes","g4","#2F9E5B","🧑"],["ancianos","Ancianos","g5","#8E4FC7","🧓"],["visitantes","Visitantes","g6","#00897B","👋"]];
+var GR_CEL=[["damas","Adultos","g1","#1565C0","👥"],["ninos","Niños","g3","#E07B12","🧒"]];
+var DZ=["diezmadores","Diezmadores","g7","#D4AF37","🪙"];
+function isCellEv(ev){return String(ev||"").indexOf("Célula")===0}
+function getGrList(ev){return isCellEv(ev)?GR_CEL:GR}
+function cellAdultsCount(g){return(g.damas||0)+(g.caballeros||0)+(g.jovenes||0)+(g.ancianos||0)+(g.visitantes||0)}
 function gtt(g){return(g.damas||0)+(g.caballeros||0)+(g.ninos||0)+(g.jovenes||0)+(g.ancianos||0)+(g.visitantes||0)}
 function gtot(){var s=0;["g1","g2","g3","g4","g5","g6"].forEach(function(i){var el=$(i);if(el)s+=parseInt(el.value)||0});$("gt").innerHTML=s}
 function gcu(m){var o={sessions:0,damas:0,caballeros:0,ninos:0,jovenes:0,ancianos:0,visitantes:0,diezmadores:0,total:0};AGM.filter(function(r){return r.month===m&&r.event==="Culto dominical"}).forEach(function(r){o.sessions+=r.sessions;GR.forEach(function(g){o[g[0]]+=r[g[0]]||0});o.diezmadores+=r.diezmadores||0;o.total+=(r.total!=null?r.total:gtt(r))});return o}
@@ -1118,8 +1123,12 @@ function agen(evKey,cellName){
       cellSelHtml='<label>🏘️ Selecciona la célula</label><select onchange="S.gcell=this.value;draw()">'+availCells.map(function(c){return'<option value="'+esc(c)+'"'+(S.gcell===c?" selected":"")+'>'+esc(c)+'</option>'}).join("")+'</select>';
     }
   }
-  var h='<div class="card"><h3>🔢 '+titleLbl+'</h3><p class="note">Anota cuántas personas asistieron por grupo, sin nombres. Si ese día tomaste asistencia por lista, usa solo una para no duplicar.</p>'+cellSelHtml+'<label>Fecha</label><input type="date" value="'+t+'" onchange="S.gd=this.value;draw()">';
-  GR.forEach(function(g){h+='<label>'+g[4]+' '+g[1]+'</label><input id="'+g[2]+'" type="number" min="0" inputmode="numeric" value="'+(ex[g[0]]||0)+'" oninput="gtot()">'});
+  var grList=getGrList(evName),isCel=isCellEv(evName);
+  var h='<div class="card"><h3>🔢 '+titleLbl+'</h3><p class="note">Anota cuántas personas asistieron'+(isCel?' (Adultos y Niños)':' por grupo')+', sin nombres. Si ese día tomaste asistencia por lista, usa solo una para no duplicar.</p>'+cellSelHtml+'<label>Fecha</label><input type="date" value="'+t+'" onchange="S.gd=this.value;draw()">';
+  grList.forEach(function(g){
+    var fieldVal=isCel&&g[0]==="damas"?cellAdultsCount(ex):(ex[g[0]]||0);
+    h+='<label>'+g[4]+' '+g[1]+'</label><input id="'+g[2]+'" type="number" min="0" inputmode="numeric" value="'+fieldVal+'" oninput="gtot()">';
+  });
   if(evName==="Culto dominical"){
     h+='<div style="margin-top:12px;padding:12px;border-radius:14px;background:var(--soft);border:1.5px solid var(--line)"><label style="margin-top:0">'+DZ[4]+' '+DZ[1]+' (registro del día)</label><input id="'+DZ[2]+'" type="number" min="0" inputmode="numeric" value="'+(ex[DZ[0]]||0)+'"><small class="note">Se guarda de forma independiente al total de asistentes físicos para no duplicar personas.</small></div>';
   }
@@ -1127,10 +1136,10 @@ function agen(evKey,cellName){
   var evAG=AG.filter(function(g){return g.event===evName});
   if(evAG.length){
     var last=evAG[0];
-    var donutItems=GR.map(function(g){return{label:g[1],val:last[g[0]]||0,color:g[3]}});
+    var donutItems=grList.map(function(g){return{label:g[1],val:isCel&&g[0]==="damas"?cellAdultsCount(last):(last[g[0]]||0),color:g[3]}});
     var secInner=svgDonutChart(donutItems)+'<div class="picto-grid">';
-    GR.forEach(function(g){
-      var v=last[g[0]]||0,iconsCount=Math.min(10,Math.ceil(v/3)),iconsStr="";
+    grList.forEach(function(g){
+      var v=isCel&&g[0]==="damas"?cellAdultsCount(last):(last[g[0]]||0),iconsCount=Math.min(10,Math.ceil(v/3)),iconsStr="";
       for(var k=0;k<iconsCount;k++)iconsStr+=g[4];
       secInner+='<div class="picto-item"><small><b>'+g[1]+'</b></small><div class="picto-icons">'+(iconsStr||"—")+'</div><b style="color:'+g[3]+'">'+v+'</b></div>';
     });
@@ -1139,7 +1148,10 @@ function agen(evKey,cellName){
   }
   var rec=evAG.slice(0,8);
   if(rec.length){
-    var recInner=rec.map(function(g){return'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>'+fd(g.event_date)+' · total '+gtt(g)+(evName==="Culto dominical"?' · 🪙 '+(g.diezmadores||0)+' diezmadores':'')+'</b>'+((isPastor()||isCellLeaderOrAsst())&&g.id?'<button class="chip" style="color:#D6336C;border-color:#D6336C" onclick="gdel('+g.id+')">🗑️ Borrar</button>':'')+'</div><p class="note">Damas '+(g.damas||0)+' · Caballeros '+(g.caballeros||0)+' · Niños '+(g.ninos||0)+' · Jóvenes '+(g.jovenes||0)+' · Ancianos '+(g.ancianos||0)+' · Visitantes '+(g.visitantes||0)+(evName==="Culto dominical"?' · Diezmadores '+(g.diezmadores||0):'')+'</p></div>'}).join("");
+    var recInner=rec.map(function(g){
+      var detTx=isCel?('Adultos '+cellAdultsCount(g)+' · Niños '+(g.ninos||0)):('Damas '+(g.damas||0)+' · Caballeros '+(g.caballeros||0)+' · Niños '+(g.ninos||0)+' · Jóvenes '+(g.jovenes||0)+' · Ancianos '+(g.ancianos||0)+' · Visitantes '+(g.visitantes||0)+(evName==="Culto dominical"?' · Diezmadores '+(g.diezmadores||0):''));
+      return'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>'+fd(g.event_date)+' · total '+gtt(g)+(evName==="Culto dominical"?' · 🪙 '+(g.diezmadores||0)+' diezmadores':'')+'</b>'+((isPastor()||isCellLeaderOrAsst())&&g.id?'<button class="chip" style="color:#D6336C;border-color:#D6336C" onclick="gdel('+g.id+')">🗑️ Borrar</button>':'')+'</div><p class="note">'+detTx+'</p></div>';
+    }).join("");
     h+=foldBtn("ag_rec_"+evName,"🗓️","Historial de últimos conteos",rec.length,"#00897B",recInner,false);
   }
   return h}
@@ -3088,7 +3100,7 @@ var histHtml=dates.length?dates.map(function(dt){
 }).join(""):'<p class="note">Aún no hay asistencia por lista de célula registrada.</p>';
 if(cellGenList.length){
   histHtml+='<div style="margin-top:8px"><b>🔢 Conteos generales de esta célula:</b>'+cellGenList.slice(0,5).map(function(g){
-    return'<div style="padding:6px 0;border-bottom:1px solid var(--line);font-size:15px"><b>'+fd(g.event_date)+'</b> · Total <b>'+gtt(g)+'</b> (D:'+(g.damas||0)+' C:'+(g.caballeros||0)+' J:'+(g.jovenes||0)+' N:'+(g.ninos||0)+' A:'+(g.ancianos||0)+' V:'+(g.visitantes||0)+')</div>';
+    return'<div style="padding:6px 0;border-bottom:1px solid var(--line);font-size:15px"><b>'+fd(g.event_date)+'</b> · Total <b>'+gtt(g)+'</b> (Adultos: '+cellAdultsCount(g)+' · Niños: '+(g.ninos||0)+')</div>';
   }).join("")+'</div>';
 }
 h+=foldBtn("cel_hist_"+c.name,"📅","Historial de reuniones",dates.length+cellGenList.length,"#2F9E5B",histHtml,false);
