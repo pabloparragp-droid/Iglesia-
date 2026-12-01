@@ -395,7 +395,7 @@ function getWeeklyRS(){
 }
 var RS=getWeeklyRS();
 
-var S={tab:"ini",ui_mode:(safeGet("iccvgd_ui_mode","simple")==="clasica"?"clasica":"simple"),first_welcome_modal:false,mod_notifs:{},im:null,rd:null,rm:null,mm:null,ft:null,fm:null,fy:"all",rec:false,pw:false,q:"",aq:"",f:"Todos",fc:"Todas",fb:"Todos",sel:null,tb:null,lv:1,ia:null,cm:"or",pn:false,tn:false,T:{},rs:null,ri:0,cl:1,bad:[],ok:false,ev:"Culto dominical",dl_view:null,dl_lv:1,dl_open:null,dl_ans:{},dl_ed:null,dl_q:[],am:"lista",gd:null,more:false,pcell:"Todas",prayed:{},grad_name:"",tb_fold:{1:true},tb_lvl_filter:0,tb_disc_filter:"todos",lux_edit:false,ev_view:"tarjetas",dev_modal:false,tr_modal:false,chat_ch:"general",chat_priv_target:"",chat_msgs:[],worship_prog:[],worship_songs:[],worship_inv:[],worship_funds:[],worship_sub:null,wp_files:[],wp_edit_id:null,wp_draft:null,wp_uploading:false,wp_transpose:{},stage_modal:null,wp_file_q:"",wp_song_q:"",img_modal:null,retiro_cfg:{nombre:"Retiro Espiritual Iglesia ICCVGD",fecha:"",tarifa:0,lugar:"",notas:""},retiro_list:[],retiro_q:"",retiro_f:"todos",uno_view:false,uno_rooms:[],uno_room:null,uno_wild_idx:null,uno_join_code:"",uno_sub:null,uno_poll:null},U=null,ME=null,P=[],AT=[],EQ=[],AN=[],PR=[],TE=[],AR=[],AM=[],MR=[],RP=[],IC=[],EC=[],FN=[],DL=[],DP=[],AG=[],AGM=[],R0={};
+var S={tab:"ini",ui_mode:(safeGet("iccvgd_ui_mode","simple")==="clasica"?"clasica":"simple"),first_welcome_modal:false,mod_notifs:{},im:null,rd:null,rm:null,mm:null,ft:null,fm:null,fy:"all",rec:false,pw:false,q:"",aq:"",f:"Todos",fc:"Todas",fb:"Todos",sel:null,tb:null,lv:1,ia:null,cm:"or",pn:false,tn:false,T:{},rs:null,ri:0,cl:1,bad:[],ok:false,ev:"Culto dominical",dl_view:null,dl_lv:1,dl_open:null,dl_ans:{},dl_ed:null,dl_q:[],am:"lista",gd:null,more:false,pcell:"Todas",prayed:{},grad_name:"",tb_fold:{1:true},tb_lvl_filter:0,tb_disc_filter:"todos",lux_edit:false,ev_view:"tarjetas",dev_modal:false,tr_modal:false,chat_ch:"general",chat_priv_target:"",chat_msgs:[],worship_prog:[],worship_songs:[],worship_inv:[],worship_funds:[],worship_sub:null,wp_files:[],wp_edit_id:null,wp_draft:null,wp_uploading:false,wp_transpose:{},stage_modal:null,wp_file_q:"",wp_song_q:"",img_modal:null,retiro_cfg:{nombre:"Retiro Espiritual Iglesia ICCVGD",fecha:"",tarifa:0,lugar:"",notas:""},retiro_list:[],retiro_q:"",retiro_f:"todos",uno_view:false,uno_rooms:[],uno_room:null,uno_wild_idx:null,uno_join_code:"",uno_sub:null,uno_poll:null,sync_modal:false,sync_url:safeGet("iccvgd_sheets_sync_url",""),sync_busy:false,sync_log:"",sync_month:today().slice(0,7)},U=null,ME=null,P=[],AT=[],EQ=[],AN=[],PR=[],TE=[],AR=[],AM=[],MR=[],RP=[],IC=[],EC=[],FN=[],DL=[],DP=[],AG=[],AGM=[],R0={};
 
 
 // ===== SALUDO ESPECIAL DE PRIMERA VEZ (METAS, PROPÓSITOS Y CRECIMIENTO EN EQUIPO) =====
@@ -832,7 +832,7 @@ function renderHeader(){
   var fechaHoy=new Date().toLocaleDateString("es-CO",{weekday:"long",day:"numeric",month:"long"});
   fechaHoy=fechaHoy.charAt(0).toUpperCase()+fechaHoy.slice(1);
   var saludo=ME&&ME.name?"Hola, "+esc(ME.name.split(" ")[0]):"Iglesia ICCVGD";
-  var h='<div class="hdr-top"><div class="hdr-brand"><div><h1>ICCVGD</h1><p>'+saludo+' · '+fechaHoy+'</p></div></div><div class="hdr-actions"><button id="btn_upd_app" class="upd-btn" onclick="forceAppUpdate()" aria-label="Actualizar aplicación">🔄 Actualizar</button><button class="theme-btn" onclick="toggleTheme()" aria-label="Cambiar tema">'+tIcon+'</button></div></div>';
+  var h='<div class="hdr-top"><div class="hdr-brand"><div><h1>ICCVGD</h1><p>'+saludo+' · '+fechaHoy+'</p></div></div><div class="hdr-actions">'+(ME&&(canEditFinanzas()||isCoordinador())?'<button class="theme-btn" onclick="S.sync_modal=true;draw()" title="Sincronizar con Iglesia_Registro general">📊 Sheets</button>':'')+'<button id="btn_upd_app" class="upd-btn" onclick="forceAppUpdate()" aria-label="Actualizar aplicación">🔄 Actualizar</button><button class="theme-btn" onclick="toggleTheme()" aria-label="Cambiar tema">'+tIcon+'</button></div></div>';
   if(ME){
     var rolesLbl=myRoles().map(function(r){
       var base=(ROLE_META[r]&&ROLE_META[r].lbl)||r;
@@ -991,8 +991,8 @@ function filteredPeople(){
 }
 function regcsv(){
   var l=filteredPeople(),q=function(s){return'"'+String(s==null?"":s).replace(/"/g,'""')+'"'};
-  var c="Nombre,Teléfono,Etapa,Célula,Nivel Discipulado,Bautizado\n";
-  l.forEach(function(p){c+=[q(p.name),q(p.tel||""),q(p.stage),q(p.cell||"Sin célula"),q(p.lvl||""),q(p.bap?"Sí":"No")].join(",")+"\n"});
+  var c="ID,Nombre completo,Cédula,Teléfono,Fecha de nacimiento,Estado,Rol,¿Bautizado?,Discipulado,Célula\n";
+  l.forEach(function(p,ix){var ced=getMemberCedula(p);var bd=p.birthday||p.birth_date||"";c+=[q("M-"+String(ix+1).padStart(3,"0")),q(p.name),q(ced),q(p.tel||""),q(bd),q(p.stage==="Visitante"?"Por confirmar":"Miembro activo"),q(p.stage),q(p.bap?"Sí":"No"),q(p.lvl||"No"),q(p.cell||"Sin célula")].join(",")+"\n"});
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+c],{type:"text/csv;charset=utf-8"}));a.download="directorio_iglesia_"+today()+".csv";a.click();
   toast("Directorio exportado ("+l.length+" personas)");
 }
@@ -1047,9 +1047,10 @@ return h}
 function form(){var p=S.sel?P.filter(function(x){return x.id===S.sel})[0]:{name:"",tel:"",stage:"Visitante",cell:isPastor()?"":ME.cell,lvl:"",bap:false,note:"",birthday:""};
 var bVal=p.birthday||p.birth_date||"";
 var o=function(a,v){return a.map(function(x){return'<option'+(x===v?" selected":"")+'>'+x+'</option>'}).join("")};
-return'<div class="card"><h3>📝 '+(S.sel?"Ficha de "+esc(p.name):"Nueva persona")+'</h3><label>Nombre</label><input id="fn" value="'+esc(p.name)+'"><label>Teléfono</label><input id="ft" value="'+esc(p.tel)+'" inputmode="tel"><label>🎂 Fecha de cumpleaños</label><input id="fbd" type="date" value="'+esc(bVal)+'"><label>Etapa</label><select id="fs">'+o(ST,p.stage)+'</select><label>Célula</label><select id="fc"><option value="">Sin célula</option>'+o(isPastor()?CELLS:(ME.cell?[ME.cell]:[]),p.cell)+'</select><label>Avance en el discipulado</label><input id="fl" value="'+esc(p.lvl)+'" placeholder="Ej. Nivel 1 · Paso 3"><label>Bautismo</label><select id="fb"><option value="1"'+(p.bap?" selected":"")+'>Bautizado</option><option value="0"'+(p.bap?"":" selected")+'>Sin bautizar</option></select><label>🎓 Discipuladores asignados (puedes marcar varios)</label><div style="background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;max-height:170px;overflow-y:auto">'+(function(){var curIds=S.sel?getDiscipleDisciplers(p):[];var pool=EQ.filter(function(q){var rs=Array.isArray(q.roles)&&q.roles.length?q.roles:[q.role];return rs.indexOf("discipulador")>-1||rs.indexOf("pastor")>-1||rs.indexOf("lider")>-1||rs.indexOf("lider_celula")>-1});return pool.length?pool.map(function(q){return'<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:6px 0;font-size:17px"><input type="checkbox" class="fdi_chk" value="'+esc(q.id)+'" style="width:20px;height:20px"'+(curIds.indexOf(q.id)>-1?" checked":"")+'> '+esc(q.name||q.id)+'</label>'}).join(""):'<p class="note" style="margin:0">No hay discipuladores disponibles.</p>'})()+'</div><label>Nota del líder (privada)</label><textarea id="fo" rows="3">'+esc(p.note)+'</textarea><button class="btn" onclick="savep()">💾 Guardar ficha</button>'+(isPastor()&&S.sel?'<button class="btn alt" style="color:#D6336C" onclick="delp()">🗑️ Eliminar persona</button>':'')+'<button class="btn alt" onclick="S.sel=null;draw()">← Volver a la lista</button></div>'}
+return'<div class="card"><h3>📝 '+(S.sel?"Ficha de "+esc(p.name):"Nueva persona")+'</h3><label>Nombre</label><input id="fn" value="'+esc(p.name)+'"><label>🪪 Cédula (para Registro de Iglesia y Diezmos)</label><input id="fced" value="'+esc(S.sel?getMemberCedula(p):"")+'" inputmode="numeric" placeholder="Ej. 79822508"><label>Teléfono</label><input id="ft" value="'+esc(p.tel)+'" inputmode="tel"><label>🎂 Fecha de cumpleaños</label><input id="fbd" type="date" value="'+esc(bVal)+'"><label>Etapa</label><select id="fs">'+o(ST,p.stage)+'</select><label>Célula</label><select id="fc"><option value="">Sin célula</option>'+o(isPastor()?CELLS:(ME.cell?[ME.cell]:[]),p.cell)+'</select><label>Avance en el discipulado</label><input id="fl" value="'+esc(p.lvl)+'" placeholder="Ej. Nivel 1 · Paso 3"><label>Bautismo</label><select id="fb"><option value="1"'+(p.bap?" selected":"")+'>Bautizado</option><option value="0"'+(p.bap?"":" selected")+'>Sin bautizar</option></select><label>🎓 Discipuladores asignados (puedes marcar varios)</label><div style="background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;max-height:170px;overflow-y:auto">'+(function(){var curIds=S.sel?getDiscipleDisciplers(p):[];var pool=EQ.filter(function(q){var rs=Array.isArray(q.roles)&&q.roles.length?q.roles:[q.role];return rs.indexOf("discipulador")>-1||rs.indexOf("pastor")>-1||rs.indexOf("lider")>-1||rs.indexOf("lider_celula")>-1});return pool.length?pool.map(function(q){return'<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin:6px 0;font-size:17px"><input type="checkbox" class="fdi_chk" value="'+esc(q.id)+'" style="width:20px;height:20px"'+(curIds.indexOf(q.id)>-1?" checked":"")+'> '+esc(q.name||q.id)+'</label>'}).join(""):'<p class="note" style="margin:0">No hay discipuladores disponibles.</p>'})()+'</div><label>Nota del líder (privada)</label><textarea id="fo" rows="3">'+esc(p.note)+'</textarea><button class="btn" onclick="savep()">💾 Guardar ficha</button>'+(isPastor()&&S.sel?'<button class="btn alt" style="color:#D6336C" onclick="delp()">🗑️ Eliminar persona</button>':'')+'<button class="btn alt" onclick="S.sel=null;draw()">← Volver a la lista</button></div>'}
 async function savep(){var n=$("fn").value.trim();if(!n){toast("Escribe el nombre para guardar");return}
 var bVal=$("fbd")?$("fbd").value||null:null;
+var cedVal=$("fced")?$("fced").value.trim():"";
 var fBoxes=Array.prototype.slice.call(document.querySelectorAll(".fdi_chk"));
 var fDiscIds=fBoxes.filter(function(b){return b.checked}).map(function(b){return b.value});
 var d={name:n,tel:$("ft").value,stage:$("fs").value,cell:$("fc").value||null,lvl:$("fl").value,bap:$("fb").value==="1",note:$("fo").value};
@@ -1064,6 +1065,7 @@ if(r.error){toast("No se pudo guardar: "+r.error.message);return}
 var savedId=S.sel||(r.data&&r.data.id);
 if(savedId){
   var bMap=lget("member_birthdays",{});if(bVal)bMap[savedId]=bVal;else delete bMap[savedId];lset("member_birthdays",bMap);
+  var cMap=lget("member_cedulas",{});if(cedVal)cMap[savedId]=cedVal;else delete cMap[savedId];lset("member_cedulas",cMap);
   var dMap=lget("disciple_disciplers",{});if(fDiscIds.length)dMap[savedId]=fDiscIds;else delete dMap[savedId];lset("disciple_disciplers",dMap);
 }
 await load();S.sel=null;toast("Ficha guardada");draw()}
@@ -3542,7 +3544,7 @@ function rdet(){var p=P.filter(function(x){return x.id===S.sel})[0];if(!p){S.sel
 var b=p.birthday||p.birth_date||"";
 var calUrl=buildBirthdayCalUrl(p);
 var coordOnly=isCoordinador()&&!canEdit(p);
-var h='<div class="card"><h3>'+esc(p.name)+'</h3><p class="note">'+esc(p.stage)+' · '+esc(p.cell||"Sin célula")+'</p>';
+var cedP=getMemberCedula(p);var h='<div class="card"><h3>'+esc(p.name)+'</h3><p class="note">'+esc(p.stage)+' · '+esc(p.cell||"Sin célula")+(cedP?' · 🪪 CC '+esc(cedP):'')+'</p>';
 if(coordOnly){
   h+='<div style="margin:12px 0;padding:12px;border-radius:14px;background:var(--soft);border:1.5px solid var(--line)"><label style="margin-top:0">🎂 Fecha de cumpleaños</label><input id="coord_bd" type="date" value="'+esc(b)+'"><button class="btn sm" onclick="saveCoordBirthday('+p.id+')">💾 Guardar cumpleaños</button><small class="note" style="display:block;margin-top:6px">🔒 Por privacidad de rol, los demás datos personales de la ficha están restringidos.</small></div>';
   if(calUrl)h+='<a class="btn alt sm" style="display:block;text-align:center;text-decoration:none" href="'+calUrl+'" target="_blank" rel="noopener">📅 Agregar cumpleaños a Google Calendar</a>';
@@ -3582,7 +3584,7 @@ if(gg.sessions){
 }
 var tx="📋 Informe de "+nm+"\n\n⛪ Culto dominical\n- Domingos registrados: "+cu.sessions+"\n- Asistencia total: "+cu.present_total+"\n- Promedio por domingo: "+av(cu)+desgloseTx+"\n\n🏘️ Células\n"+(cl.length?cl.map(function(r){return"- "+r.cell+": "+r.sessions+" reuniones, asistencia total "+r.present_total+", promedio "+av(r)}).join("\n"):"- Sin asistencia de células registrada")+"\n\n👥 Congregación\n- Personas registradas: "+P.length+"\n- Visitantes: "+vis+"\n- Bautizados: "+bap;
 var celHtml=cl.length?cl.map(function(r){return'<p style="margin:8px 0"><b>'+esc(r.cell)+'</b>: '+r.sessions+' reuniones · total '+r.present_total+' · promedio '+av(r)+'</p>'}).join(""):'<p class="note">Aún no hay asistencia de células en este mes.</p>';
-return'<button class="btn alt no-print" style="margin:8px 0" onclick="switchTab(\'ini\')">← Volver a Inicio</button><div class="card"><h3>📄 Informe mensual</h3><label class="no-print">Mes</label><select class="no-print" onchange="S.im=this.value;draw()">'+ms.map(function(x){return'<option value="'+x+'"'+(x===m?" selected":"")+'>'+MS[+x.slice(5,7)-1]+" "+x.slice(0,4)+'</option>'}).join("")+'</select><p class="note">Periodo: <b>'+nm+'</b></p></div><div class="stats"><div class="stat" style="background:#1565C0"><b>'+cu.present_total+'</b>Asistencia a cultos</div><div class="stat" style="background:#2F9E5B"><b>'+av(cu)+'</b>Promedio por domingo</div><div class="stat" style="background:#8E4FC7"><b>'+ce.present_total+'</b>Asistencia a células</div><div class="stat" style="background:#E07B12"><b>'+cu.sessions+'</b>Domingos registrados</div></div>'+foldBtn("inf_cel","🏘️","Detalle de células",cl.length,"#00897B",celHtml,false)+'<div class="grid2 no-print" style="margin-top:10px"><a class="btn" style="display:block;text-align:center;text-decoration:none;background:#25D366;margin:0" href="https://wa.me/?text='+encodeURIComponent(tx)+'" target="_blank" rel="noopener">💬 WhatsApp</a><button class="btn alt" style="margin:0" onclick="window.print()">🖨️ Imprimir / PDF</button></div>'}
+return'<button class="btn alt no-print" style="margin:8px 0" onclick="switchTab(\'ini\')">← Volver a Inicio</button><div class="card"><h3>📄 Informe mensual</h3><label class="no-print">Mes</label><select class="no-print" onchange="S.im=this.value;draw()">'+ms.map(function(x){return'<option value="'+x+'"'+(x===m?" selected":"")+'>'+MS[+x.slice(5,7)-1]+" "+x.slice(0,4)+'</option>'}).join("")+'</select><p class="note">Periodo: <b>'+nm+'</b></p></div><div class="stats"><div class="stat" style="background:#1565C0"><b>'+cu.present_total+'</b>Asistencia a cultos</div><div class="stat" style="background:#2F9E5B"><b>'+av(cu)+'</b>Promedio por domingo</div><div class="stat" style="background:#8E4FC7"><b>'+ce.present_total+'</b>Asistencia a células</div><div class="stat" style="background:#E07B12"><b>'+cu.sessions+'</b>Domingos registrados</div></div>'+foldBtn("inf_cel","🏘️","Detalle de células",cl.length,"#00897B",celHtml,false)+'<div class="grid2 no-print" style="margin-top:10px"><a class="btn" style="display:block;text-align:center;text-decoration:none;background:#25D366;margin:0" href="https://wa.me/?text='+encodeURIComponent(tx)+'" target="_blank" rel="noopener">💬 WhatsApp</a><button class="btn alt" style="margin:0" onclick="window.print()">🖨️ Imprimir / PDF</button></div>'+(canEditFinanzas()||isCoordinador()?'<button class="btn no-print" style="background:#2F9E5B;margin-top:8px" onclick="S.sync_month=\''+esc(m)+'\';S.sync_modal=true;draw()">🔄 Sincronizar Informe con Iglesia_Registro general (Google Sheets)</button>':'')+''}
 function informe(){return informe0()+gcard(S.im)}
 
 function pwform(){return'<div class="card"><h3>🔑 '+(S.rec?"Crea tu nueva contraseña":"Cambiar contraseña")+'</h3><label>Nueva contraseña (mínimo 6 caracteres)</label><input id="n1" type="password" autocomplete="new-password"><label>Repite la contraseña</label><input id="n2" type="password" autocomplete="new-password"><button class="btn" onclick="setpw()">Guardar contraseña</button>'+(S.rec?'':'<button class="btn alt" onclick="S.pw=false;draw()">Cancelar</button>')+'</div>'}
@@ -3659,7 +3661,9 @@ return foldBtn("rv_it_"+x.id,ROL_EMO[x.role]||"📝",esc(x.author_name||"")+(x.c
 var FM=function(n){return"$"+Math.round(n).toLocaleString("es-CO")};
 var DEFAULT_INCOME_CATS=[
   {name:"Diezmos",color:"#2F9E5B"},
-  {name:"Ofrendas generales",color:"#1565C0"},
+  {name:"Ofrendas",color:"#1565C0"},
+  {name:"Otros ingresos",color:"#00897B"},
+  {name:"Ofrendas generales",color:"#1E88E5"},
   {name:"Actividades Pro-Templo",color:"#8E4FC7"},
   {name:"Ofrendas Pro-Templo",color:"#6A1B9A"},
   {name:"Primicias y pactos",color:"#00897B"},
@@ -3669,8 +3673,14 @@ var DEFAULT_INCOME_CATS=[
   {name:"Otros ingresos",color:"#546E7A"}
 ];
 var DEFAULT_EXPENSE_CATS=[
+  {name:"Arriendo",color:"#E07B12"},
+  {name:"Servicios",color:"#F4511E"},
+  {name:"Aseo",color:"#00897B"},
+  {name:"Refrigerio",color:"#8E4FC7"},
+  {name:"Diezmo enviado",color:"#2F9E5B"},
+  {name:"Otros gastos",color:"#546E7A"},
   {name:"Gastos de pastores",color:"#1565C0"},
-  {name:"Arriendo y servicios públicos",color:"#E07B12"},
+  {name:"Arriendo y servicios públicos",color:"#FB8C00"},
   {name:"Mantenimiento y aseo",color:"#00897B"},
   {name:"Ayuda social y misericordia",color:"#2F9E5B"},
   {name:"Alabanza y sonido",color:"#8E4FC7"},
@@ -3727,7 +3737,7 @@ l.forEach(function(e){
   else{te+=amt;byExp[c.name]={sum:(byExp[c.name]?byExp[c.name].sum:0)+amt,color:c.color||"#E07B12"}}
 });
 var periodoLabel=S.fy!=="all"?"Año "+S.fy:MS[+m.slice(5,7)-1]+" "+m.slice(0,4);
-var h='<div class="card"><h3>💰 Finanzas · '+periodoLabel+'</h3><div class="grid2 no-print" style="margin-top:8px"><div><label style="margin-top:0">Vista por Mes</label><select onchange="S.fy=\'all\';S.fm=this.value;draw()">'+ms.map(function(x){return'<option value="'+x+'"'+(S.fy==="all"&&x===m?" selected":"")+'>'+MS[+x.slice(5,7)-1]+" "+x.slice(0,4)+'</option>'}).join("")+'</select></div><div><label style="margin-top:0">O Resumen Anual</label><select onchange="S.fy=this.value;draw()"><option value="all"'+(S.fy==="all"?" selected":"")+'>Ver por mes</option>'+ys.map(function(y){return'<option value="'+y+'"'+(S.fy===y?" selected":"")+'>Todo el año '+y+'</option>'}).join("")+'</select></div></div><p class="note">Acceso exclusivo para el rol de Pastor.</p></div>';
+var h='<div class="card t-verde" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div class="grow"><span class="pill" style="background:#2F9E5B">📊 Registro de Iglesia</span><b style="display:block;margin-top:4px;font-size:17px">Sincronización con Iglesia_Registro general</b></div><button class="btn sm" style="margin:0;width:auto;background:#2F9E5B" onclick="S.sync_month=\''+esc(m)+'\';S.sync_modal=true;draw()">🔄 Sincronizar</button></div><div class="card"><h3>💰 Finanzas · '+periodoLabel+'</h3><div class="grid2 no-print" style="margin-top:8px"><div><label style="margin-top:0">Vista por Mes</label><select onchange="S.fy=\'all\';S.fm=this.value;draw()">'+ms.map(function(x){return'<option value="'+x+'"'+(S.fy==="all"&&x===m?" selected":"")+'>'+MS[+x.slice(5,7)-1]+" "+x.slice(0,4)+'</option>'}).join("")+'</select></div><div><label style="margin-top:0">O Resumen Anual</label><select onchange="S.fy=this.value;draw()"><option value="all"'+(S.fy==="all"?" selected":"")+'>Ver por mes</option>'+ys.map(function(y){return'<option value="'+y+'"'+(S.fy===y?" selected":"")+'>Todo el año '+y+'</option>'}).join("")+'</select></div></div><p class="note">Acceso exclusivo para el rol de Pastor.</p></div>';
 h+='<div class="stats"><div class="stat" style="background:#2F9E5B"><b>'+FM(ti)+'</b>Ingresos</div><div class="stat" style="background:#E07B12"><b>'+FM(te)+'</b>Egresos</div><div class="stat" style="background:'+(ti-te>=0?"#1565C0":"#D6336C")+';grid-column:span 2"><b>'+FM(ti-te)+'</b>Balance ('+periodoLabel+')</div></div>';
 
 var last6=ms.slice(0,6).reverse();
@@ -3749,6 +3759,18 @@ if(incKeys.length||expKeys.length){
 
 h+='<div class="grid2 no-print" style="margin-bottom:10px"><button class="btn" style="margin:0" onclick="S.ft=\'income\';draw()">➕ Ingreso</button><button class="btn alt" style="margin:0" onclick="S.ft=\'expense\';draw()">➖ Egreso</button></div>';
 var movHtml=l.length?l.map(function(e){var c=fcat(e),inc=e.type==="income";return'<div class="card row"><span style="width:4px;height:40px;border-radius:2px;background:'+esc(c.color||"#999")+';flex:none"></span><span class="grow"><b>'+esc(c.name)+'</b><small>'+esc(fdescClean(e))+' · '+e.entry_date+'</small></span><b style="color:'+(inc?"#2F9E5B":"#E07B12")+'">'+(inc?"+":"-")+FM(+e.amount)+'</b><button class="chip no-print" onclick="fdel('+e.id+')">🗑️</button></div>'}).join(""):'<p class="note">No hay movimientos en este periodo.</p>';
+var dzList=getTitheEntriesForMonth(m);
+var dzHtml='<p class="note" style="margin-top:0">Al elegir a la persona, su cédula se completa automáticamente y se sincroniza con la hoja <b>Diezmos</b> de <i>Iglesia_Registro general</i>.</p>'
+  +'<label>Persona del directorio</label><select id="dz_psel" onchange="var pid=this.value;var p=P.filter(function(x){return String(x.id)===pid})[0];if(p){$(\'dz_nom\').value=p.name;$(\'dz_ced\').value=getMemberCedula(p);}"><option value="">-- Elegir miembro o escribir abajo --</option>'+P.map(function(p){var c=getMemberCedula(p);return'<option value="'+p.id+'">'+esc(p.name)+(c?' ('+esc(c)+')':'')+'</option>'}).join("")+'</select>'
+  +'<div class="grid2"><div><label>Nombre completo</label><input id="dz_nom" placeholder="Nombre del diezmador"></div><div><label>🪪 Cédula</label><input id="dz_ced" inputmode="numeric" placeholder="Cédula"></div></div>'
+  +'<div class="grid2"><div><label>Monto dado ($)</label><input id="dz_mnt" type="number" min="0" step="1000" inputmode="numeric" placeholder="0"></div><div><label>Observaciones</label><input id="dz_obs" placeholder="Opcional"></div></div>'
+  +'<button class="btn" style="background:#8E4FC7" onclick="saveIndividualTithe()">💾 Guardar diezmo con cédula</button>';
+if(dzList.length){
+  dzHtml+='<div style="margin-top:10px"><b>Detalle de diezmadores ('+esc(periodoLabel)+'):</b>'
+    +dzList.map(function(t){return'<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px"><span><b>'+esc(t.name)+'</b><br><small class="note">CC: '+esc(t.cedula||"Sin cédula")+(t.note?' · '+esc(t.note):'')+'</small></span><span style="display:inline-flex;align-items:center;gap:6px"><b>'+FM(t.amount)+'</b><button class="chip" style="padding:2px 7px;font-size:12px;color:#D6336C" onclick="delIndividualTithe(\''+esc(m)+'\',\''+esc(t.id)+'\')">🗑️</button></span></div>'}).join("")
+    +'<p style="margin:8px 0 0"><b>Total diezmadores: '+FM(dzList.reduce(function(s,t){return s+(Number(t.amount)||0)},0))+'</b></p></div>';
+}
+h+=foldBtn("fin_dz","🪙","Detalle de Diezmadores (con Cédula)",dzList.length,"#8E4FC7",dzHtml,false);
 h+=foldBtn("fin_mov","🧾","Movimientos del periodo",l.length,"#2F9E5B",movHtml,false);
 return h+'<div class="grid2 no-print" style="margin-top:10px"><button class="btn alt" style="margin:0" onclick="fcsv()">📥 Exportar CSV</button><button class="btn alt" style="margin:0" onclick="window.print()">🖨️ Imprimir / PDF</button></div>'}
 function fform(){var inc=S.ft==="income",cs=inc?getIncomeCategories():getExpenseCategories();
@@ -4553,7 +4575,7 @@ function draw(){
   var T=[["ini","🏠","Inicio"],["reg","👥","Registro"],["asis","✅","Asistencia"],["alabanza","🎸","Alabanza"],["retiro","⛺","Retiro"],["panel","📊","Panel"],["cel","🏘️","Células"],["tabl","🗂️","Tablero"],["inf","📄","Informe"],["rend","📝","Rendición"],["com","🙌","Comunidad"],["retos","🧩","Retos"],["fin","💰","Finanzas"],["equipo","⚙️","Equipo"]];
   $("nav").style.display=ME?"flex":"none";
   $("more_box").innerHTML="";
-  $("modal_box").innerHTML=S.first_welcome_modal?renderFirstTimeWelcomeModal():(S.stage_modal?renderStageReaderModal():(S.img_modal?renderImagePreviewModal():(S.dev_modal?renderDevotionalModal():(S.tr_modal?renderTransversalesModal():""))));
+  $("modal_box").innerHTML=S.sync_modal?renderIglesiaSyncModal():(S.first_welcome_modal?renderFirstTimeWelcomeModal():(S.stage_modal?renderStageReaderModal():(S.img_modal?renderImagePreviewModal():(S.dev_modal?renderDevotionalModal():(S.tr_modal?renderTransversalesModal():"")))));
   if(S.rec||(S.pw&&ME)){$("nav").style.display="none";$("app").innerHTML=pwform();return}
   if(!ME){$("app").innerHTML=authv();return}
   if(ME.role==="pendiente"&&myRoles().length===1&&myRoles()[0]==="pendiente"){$("nav").style.display="none";$("app").innerHTML='<div class="card"><h3>⏳ Tu cuenta espera aprobación</h3><p>El pastor debe asignarte un rol para que puedas ver la información de la iglesia. Cuando lo haga, toca Salir y vuelve a entrar.</p></div>';return}
@@ -4945,6 +4967,414 @@ setTimeout(function(){
     showFatalError("Tiempo de espera agotado", "La conexión tardó demasiado o hubo un bloqueo de caché. Toca Reintentar o Ir a iniciar sesión.");
   }
 }, 8000);
+
+
+// ===== SINCRONIZACIÓN BIDIRECCIONAL CON IGLESIA_REGISTRO GENERAL (GOOGLE SHEETS) =====
+var KNOWN_CEDULAS={
+  "pablo emilio parra":"79822508","pablo parra":"79822508","lusmila franco":"49656672",
+  "sindy ortega":"1005681922","jose luis vargas":"1023002438","lizeth mora":"1022962978",
+  "carlos castellano":"19131577","sara velez":"1023979396","rafael molano":"77179412",
+  "santiago parra":"1000618735","rafael arturo pataquiva":"79823960",
+  "laura valentina gutierrez":"1000602311","olga munoz":"52286838"
+};
+function getMemberCedula(p){
+  if(!p)return"";
+  var cMap=lget("member_cedulas",{});
+  if(p.id&&cMap[p.id])return String(cMap[p.id]);
+  if(p.cedula)return String(p.cedula);
+  var nm=normPersonName(p.name||"");
+  return KNOWN_CEDULAS[nm]||"";
+}
+function getTitheEntriesForMonth(ym){
+  var map=lget("tithe_details_by_month",{});
+  return Array.isArray(map[ym])?map[ym]:[];
+}
+function saveTitheEntryLocal(ym,entry){
+  var map=lget("tithe_details_by_month",{});
+  var list=Array.isArray(map[ym])?map[ym].slice():[];
+  list.push(entry);
+  map[ym]=list;
+  lset("tithe_details_by_month",map);
+}
+function delIndividualTithe(ym,id){
+  var map=lget("tithe_details_by_month",{});
+  map[ym]=(Array.isArray(map[ym])?map[ym]:[]).filter(function(x){return String(x.id)!==String(id)});
+  lset("tithe_details_by_month",map);
+  toast("Diezmo individual eliminado");
+  draw();
+}
+async function saveIndividualTithe(){
+  var m=S.fm||today().slice(0,7);
+  var nm=$("dz_nom")?$("dz_nom").value.trim():"";
+  var ced=$("dz_ced")?$("dz_ced").value.trim():"";
+  var amt=$("dz_mnt")?parseFloat($("dz_mnt").value)||0:0;
+  var obs=$("dz_obs")?$("dz_obs").value.trim():"";
+  if(!nm||!(amt>0)){toast("Escribe el nombre del diezmador y el monto");return}
+  saveTitheEntryLocal(m,{id:"dz_"+Date.now(),name:nm,cedula:ced,amount:amt,note:obs});
+  var incCats=getIncomeCategories();
+  var dzCat=incCats.filter(function(c){return(c.name||"").toLowerCase()==="diezmos"})[0];
+  var catIdToUse=dzCat?dzCat.id:null;
+  var desc=nm+(ced?" (CC "+ced+")":"")+(obs?" · "+obs:"");
+  if(catIdToUse&&catIdToUse<0){
+    var insCat=await SB.from("income_categories").insert({name:"Diezmos",color:"#2F9E5B"}).select().single();
+    if(!insCat.error&&insCat.data&&insCat.data.id)catIdToUse=insCat.data.id;
+    else{catIdToUse=(IC[0]&&IC[0].id)||null;desc="[Diezmos] "+desc;}
+  }
+  var payload={type:"income",amount:amt,description:desc,entry_date:m+"-01"};
+  if(catIdToUse)payload.income_category_id=catIdToUse;
+  await SB.from("finance_entries").insert(payload);
+  await load();
+  toast("🪙 Diezmo guardado para "+nm);
+  draw();
+}
+function buildIglesiaRegistroPayload(ym){
+  var targetYm=ym||S.sync_month||today().slice(0,7);
+  var yr=targetYm.slice(0,4);
+  var mIdx=Number(targetYm.slice(5,7))-1;
+  var mesNombre=MS[mIdx]||"Noviembre";
+  var clave=mesNombre+"|"+yr;
+
+  var miembrosRows=P.map(function(p,i){
+    var parts=(p.name||"").trim().split(/\s+/);
+    var nom=parts.slice(0,Math.max(1,parts.length-1)).join(" ");
+    var ape=parts.length>1?parts[parts.length-1]:"";
+    var ced=getMemberCedula(p);
+    var bday=p.birthday||p.birth_date||"";
+    var discStr=p.level?(p.level>=5?"Completado":("En curso ("+(p.lvl||"Nivel "+p.level)+")")):"No";
+    return{
+      id:"M-"+String(i+1).padStart(3,"0"),
+      nombres:nom,
+      apellidos:ape,
+      nombre_completo:p.name||"",
+      cedula:ced,
+      telefono:p.tel||"",
+      fecha_nacimiento:bday,
+      direccion:"",
+      estado:p.stage==="Visitante"?"Por confirmar":"Miembro activo",
+      rol:p.stage||"Miembro",
+      fecha_ingreso:(p.created_at||"").slice(0,10),
+      bautizado:p.bap?"Sí":"No",
+      discipulado:discStr,
+      observaciones:p.note||"",
+      fuente_cedula:ced?"App ICCVGD":""
+    };
+  });
+
+  var asisRows=AG.filter(function(g){
+    return g.event==="Culto dominical"&&String(g.event_date||"").slice(0,7)===targetYm;
+  }).sort(function(a,b){return String(a.event_date).localeCompare(String(b.event_date))}).map(function(g){
+    var tot=gtt(g);
+    return{
+      fecha:fd(g.event_date),
+      iso_date:g.event_date,
+      mes:mesNombre,
+      anio:Number(yr),
+      asistencia_total:tot,
+      ancianos:g.ancianos||0,
+      damas:g.damas||0,
+      caballeros:g.caballeros||0,
+      jovenes:g.jovenes||0,
+      ninos:g.ninos||0,
+      visitantes:g.visitantes||0,
+      diezmadores:g.diezmadores||0,
+      suma_grupos:tot,
+      diferencia:0,
+      observaciones:g.notes||""
+    };
+  });
+
+  var mFin=(FN||[]).filter(function(f){return String(f.entry_date||"").slice(0,7)===targetYm});
+  var byDateFin={};
+  mFin.forEach(function(f){
+    var dt=f.entry_date||targetYm+"-01";
+    if(!byDateFin[dt])byDateFin[dt]={iso_date:dt,fecha:fd(dt),mes:mesNombre,anio:Number(yr),diezmos:0,ofrendas:0,otros_ingresos:0,arriendo:0,servicios:0,aseo:0,refrigerio:0,diezmo_enviado:0,otros_gastos:0,notas:[]};
+    var row=byDateFin[dt];
+    var catName=(fcat(f).name||"").toLowerCase();
+    var amt=Number(f.amount)||0;
+    if(f.type==="income"){
+      if(catName.indexOf("diezmo")>-1)row.diezmos+=amt;
+      else if(catName.indexOf("ofrenda")>-1)row.ofrendas+=amt;
+      else row.otros_ingresos+=amt;
+    }else{
+      if(catName.indexOf("arriendo")>-1)row.arriendo+=amt;
+      else if(catName.indexOf("servicio")>-1)row.servicios+=amt;
+      else if(catName.indexOf("aseo")>-1)row.aseo+=amt;
+      else if(catName.indexOf("refrigerio")>-1)row.refrigerio+=amt;
+      else if(catName.indexOf("diezmo")>-1)row.diezmo_enviado+=amt;
+      else row.otros_gastos+=amt;
+    }
+    var cln=fdescClean(f);
+    if(cln)row.notas.push(cln);
+  });
+  var finSemanalesRows=Object.keys(byDateFin).sort().map(function(dt){
+    var r=byDateFin[dt];
+    var totIng=r.diezmos+r.ofrendas+r.otros_ingresos;
+    var totGas=r.arriendo+r.servicios+r.aseo+r.refrigerio+r.diezmo_enviado+r.otros_gastos;
+    return{
+      fecha:r.fecha,iso_date:r.iso_date,mes:r.mes,anio:r.anio,
+      diezmos:r.diezmos,ofrendas:r.ofrendas,otros_ingresos:r.otros_ingresos,total_ingresos:totIng,
+      arriendo:r.arriendo,servicios:r.servicios,aseo:r.aseo,refrigerio:r.refrigerio,
+      diezmo_enviado:r.diezmo_enviado,otros_gastos:r.otros_gastos,total_gastos:totGas,
+      saldo_semana:totIng-totGas,detalle:r.notas.join(" · ")
+    };
+  });
+
+  var diezmosIndiv=getTitheEntriesForMonth(targetYm).map(function(t){
+    return{
+      mes:mesNombre+" "+yr,
+      nombre:t.name,
+      cedula:t.cedula||"",
+      monto:Number(t.amount)||0,
+      observaciones:t.note||""
+    };
+  });
+
+  var totMiembros=P.filter(function(p){return p.stage!=="Visitante"}).length;
+  var visitasCount=P.filter(function(p){return p.stage==="Visitante"}).length;
+  var lideresCount=P.filter(function(p){return p.stage==="Líder"||p.stage==="Discipulador"}).length;
+  var bapMes=P.filter(function(p){return p.bap&&String(p.updated_at||p.created_at||"").slice(0,7)===targetYm}).length;
+  var gg=gcu(targetYm);
+  var promED=gg.sessions?Math.round(gg.total/gg.sessions):0;
+  var promNinosED=gg.sessions?Math.round(gg.ninos/gg.sessions):0;
+  var promAdultED=Math.max(0,promED-promNinosED);
+  var cellSess=AG.filter(function(g){return String(g.event||"").indexOf("Célula")===0&&String(g.event_date||"").slice(0,7)===targetYm});
+  var promNinosGF=cellSess.length?Math.round(cellSess.reduce(function(s,g){return s+(g.ninos||0)},0)/cellSess.length):0;
+  var promAdultGF=cellSess.length?Math.round(cellSess.reduce(function(s,g){return s+Math.max(0,gtt(g)-(g.ninos||0))},0)/cellSess.length):0;
+
+  var sumDiezmos=finSemanalesRows.reduce(function(s,r){return s+r.diezmos},0);
+  var sumOfrendas=finSemanalesRows.reduce(function(s,r){return s+r.ofrendas},0);
+  var sumOtrosIng=finSemanalesRows.reduce(function(s,r){return s+r.otros_ingresos},0);
+  var totIngMes=sumDiezmos+sumOfrendas+sumOtrosIng;
+  var totGasMes=finSemanalesRows.reduce(function(s,r){return s+r.total_gastos},0);
+
+  return{
+    source:"ICCVGD_APP",
+    exported_at:new Date().toISOString(),
+    target_month:targetYm,
+    mes:mesNombre,
+    anio:Number(yr),
+    clave:clave,
+    informe:{
+      lideres:lideresCount,
+      visitas:visitasCount,
+      miembrosAnterior:Math.max(0,totMiembros-bapMes),
+      bautismos:bapMes,
+      totalMiembros:totMiembros,
+      promAdultED:promAdultED,
+      promNinosED:promNinosED,
+      totED:promED,
+      numGF:CE.length||2,
+      promAdultGF:promAdultGF,
+      promNinosGF:promNinosGF,
+      totGF:promAdultGF+promNinosGF,
+      caballeros:gg.caballeros||0,
+      damas:gg.damas||0,
+      jovenes:gg.jovenes||0,
+      ninos:gg.ninos||0,
+      terceraEdad:gg.ancianos||0,
+      totalPoblacion:(gg.caballeros||0)+(gg.damas||0)+(gg.jovenes||0)+(gg.ninos||0)+(gg.ancianos||0),
+      diezmos:sumDiezmos,
+      ofrendas:sumOfrendas,
+      otrosIng:sumOtrosIng,
+      totIng:totIngMes,
+      totGas:totGasMes,
+      saldo:totIngMes-totGasMes
+    },
+    miembros:miembrosRows,
+    asistencia_semanal:asisRows,
+    finanzas_semanales:finSemanalesRows,
+    diezmos:diezmosIndiv
+  };
+}
+function saveSheetsSyncUrl(){
+  var el=$("sync_url_in");
+  var val=el?el.value.trim():"";
+  S.sync_url=val;
+  safeSet("iccvgd_sheets_sync_url",val);
+  toast(val?"✅ URL de Google Apps Script guardada":"URL eliminada");
+  draw();
+}
+function downloadSheetsCSVBundle(ym){
+  var p=buildIglesiaRegistroPayload(ym);
+  var q=function(s){return'"'+String(s==null?"":s).replace(/"/g,'""')+'"'};
+  var out=[];
+  out.push("=== HOJA: FINANZAS SEMANALES ("+p.mes+" "+p.anio+") ===");
+  out.push("Fecha (domingo),Mes,Año,Diezmos,Ofrendas,Otros ingresos,Total ingresos,Arriendo,Servicios,Aseo,Refrigerio,Diezmo enviado,Otros gastos,Total gastos,Saldo de la semana,Detalle / observaciones");
+  p.finanzas_semanales.forEach(function(r){
+    out.push([q(r.fecha),q(r.mes),r.anio,r.diezmos,r.ofrendas,r.otros_ingresos,r.total_ingresos,r.arriendo,r.servicios,r.aseo,r.refrigerio,r.diezmo_enviado,r.otros_gastos,r.total_gastos,r.saldo_semana,q(r.detalle)].join(","));
+  });
+  out.push("\n=== HOJA: DIEZMOS ("+p.mes+" "+p.anio+") ===");
+  out.push("Mes,Nombre (elegir de la lista),Cédula (automática),Diezmo ($),Observaciones");
+  p.diezmos.forEach(function(r){
+    out.push([q(r.mes),q(r.nombre),q(r.cedula),r.monto,q(r.observaciones)].join(","));
+  });
+  out.push("\n=== HOJA: ASISTENCIA SEMANAL ("+p.mes+" "+p.anio+") ===");
+  out.push("Fecha (domingo),Mes,Año,Asistencia total (anotada),Ancianos,Damas,Caballeros,Jóvenes,Niños,Suma de grupos,Diferencia,Observaciones");
+  p.asistencia_semanal.forEach(function(r){
+    out.push([q(r.fecha),q(r.mes),r.anio,r.asistencia_total,r.ancianos,r.damas,r.caballeros,r.jovenes,r.ninos,r.suma_grupos,r.diferencia,q(r.observaciones)].join(","));
+  });
+  out.push("\n=== HOJA: MIEMBROS ===");
+  out.push("ID,Nombres,Apellidos,Nombre completo,Cédula,Teléfono,Fecha de nacimiento,Dirección,Estado,Rol,Fecha de ingreso,¿Bautizado?,Discipulado,Observaciones,Fuente de la cédula");
+  p.miembros.forEach(function(r){
+    out.push([q(r.id),q(r.nombres),q(r.apellidos),q(r.nombre_completo),q(r.cedula),q(r.telefono),q(r.fecha_nacimiento),q(r.direccion),q(r.estado),q(r.rol),q(r.fecha_ingreso),q(r.bautizado),q(r.discipulado),q(r.observaciones),q(r.fuente_cedula)].join(","));
+  });
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob(["\ufeff"+out.join("\n")],{type:"text/csv;charset=utf-8"}));
+  a.download="Iglesia_Registro_Sync_"+p.mes+"_"+p.anio+".csv";
+  a.click();
+  toast("📥 CSV compatible con Iglesia_Registro general descargado");
+}
+async function pushToIglesiaRegistro(){
+  var url=(S.sync_url||"").trim();
+  if(!url){toast("Pega primero la URL del Web App de Google Apps Script");return}
+  S.sync_busy=true;S.sync_log="Enviando datos de "+MS[Number(S.sync_month.slice(5,7))-1]+" a Iglesia_Registro general...";draw();
+  try{
+    var payload=buildIglesiaRegistroPayload(S.sync_month);
+    var res=await fetch(url,{
+      method:"POST",
+      headers:{"Content-Type":"text/plain;charset=utf-8"},
+      body:JSON.stringify({action:"push",data:payload})
+    });
+    var txt=await res.text();
+    var json={};
+    try{json=JSON.parse(txt);}catch(e){json={ok:res.ok,message:txt.slice(0,180)};}
+    S.sync_busy=false;
+    if(json.ok!==false){
+      S.sync_log="✅ Sincronización enviada con éxito ("+new Date().toLocaleTimeString("es-CO")+"): "
+        +payload.finanzas_semanales.length+" filas en Finanzas semanales, "
+        +payload.diezmos.length+" en Diezmos, "
+        +payload.asistencia_semanal.length+" en Asistencia semanal y "
+        +payload.miembros.length+" en Miembros.";
+      toast("✅ Sincronizado con Iglesia_Registro general");
+    }else{
+      S.sync_log="⚠️ Respuesta del libro: "+(json.error||json.message||"Verifica permisos del Apps Script");
+    }
+  }catch(err){
+    S.sync_busy=false;
+    S.sync_log="⚠️ Error de red al conectar con Google Sheets: "+(err.message||String(err));
+  }
+  draw();
+}
+async function pullFromIglesiaRegistro(){
+  var url=(S.sync_url||"").trim();
+  if(!url){toast("Pega primero la URL del Web App de Google Apps Script");return}
+  S.sync_busy=true;S.sync_log="Consultando datos desde Iglesia_Registro general...";draw();
+  try{
+    var sep=url.indexOf("?")>-1?"&":"?";
+    var res=await fetch(url+sep+"action=pull&month="+encodeURIComponent(S.sync_month));
+    var data=await res.json();
+    var importedMembers=0,importedTithes=0,importedAsis=0;
+
+    if(Array.isArray(data.miembros)){
+      var cMap=lget("member_cedulas",{});
+      var bMap=lget("member_birthdays",{});
+      for(var i=0;i<data.miembros.length;i++){
+        var m=data.miembros[i];
+        var fullName=String(m.nombre_completo||((m.nombres||"")+" "+(m.apellidos||""))).trim();
+        if(!fullName)continue;
+        var existing=P.filter(function(x){return normPersonName(x.name)===normPersonName(fullName)})[0];
+        if(existing){
+          if(m.cedula)cMap[existing.id]=String(m.cedula).trim();
+          if(m.fecha_nacimiento)bMap[existing.id]=String(m.fecha_nacimiento).slice(0,10);
+          if((m.telefono&&!existing.tel)||(m.bautizado==="Sí"&&!existing.bap)){
+            var upd={};
+            if(m.telefono&&!existing.tel)upd.tel=String(m.telefono);
+            if(m.bautizado==="Sí"&&!existing.bap)upd.bap=true;
+            await SB.from("people").update(upd).eq("id",existing.id);
+          }
+          importedMembers++;
+        }else if(isPastor()){
+          var ins=await SB.from("people").insert({
+            name:fullName,
+            tel:String(m.telefono||""),
+            stage:(m.rol&&ST.indexOf(m.rol)>-1)?m.rol:"Miembro",
+            bap:m.bautizado==="Sí",
+            note:String(m.observaciones||"")
+          }).select().single();
+          if(!ins.error&&ins.data){
+            if(m.cedula)cMap[ins.data.id]=String(m.cedula).trim();
+            if(m.fecha_nacimiento)bMap[ins.data.id]=String(m.fecha_nacimiento).slice(0,10);
+            importedMembers++;
+          }
+        }
+      }
+      lset("member_cedulas",cMap);
+      lset("member_birthdays",bMap);
+    }
+
+    if(Array.isArray(data.diezmos)&&data.diezmos.length){
+      var tMap=lget("tithe_details_by_month",{});
+      tMap[S.sync_month]=data.diezmos.map(function(d,idx){
+        return{
+          id:"gs_"+Date.now()+"_"+idx,
+          name:String(d.nombre||""),
+          cedula:String(d.cedula||""),
+          amount:Number(d.monto)||0,
+          note:String(d.observaciones||"Importado de Iglesia_Registro")
+        };
+      });
+      lset("tithe_details_by_month",tMap);
+      importedTithes=data.diezmos.length;
+    }
+
+    if(Array.isArray(data.asistencia_semanal)&&data.asistencia_semanal.length){
+      for(var j=0;j<data.asistencia_semanal.length;j++){
+        var a=data.asistencia_semanal[j];
+        if(!a.iso_date)continue;
+        await SB.from("attendance_general").upsert({
+          event_date:a.iso_date,
+          event:"Culto dominical",
+          ancianos:Number(a.ancianos)||0,
+          damas:Number(a.damas)||0,
+          caballeros:Number(a.caballeros)||0,
+          jovenes:Number(a.jovenes)||0,
+          ninos:Number(a.ninos)||0,
+          visitantes:Number(a.visitantes)||0,
+          notes:String(a.observaciones||"Sincronizado desde Iglesia_Registro")
+        },{onConflict:"event_date,event"});
+        importedAsis++;
+      }
+    }
+
+    await load();
+    S.sync_busy=false;
+    S.sync_log="✅ Importación completada ("+new Date().toLocaleTimeString("es-CO")+"): "
+      +importedMembers+" miembros/cédulas, "+importedTithes+" diezmos y "+importedAsis+" domingos de asistencia.";
+    toast("✅ Datos importados desde Iglesia_Registro general");
+  }catch(err){
+    S.sync_busy=false;
+    S.sync_log="⚠️ Error al leer desde Google Sheets: "+(err.message||String(err));
+  }
+  draw();
+}
+function renderIglesiaSyncModal(){
+  if(!S.sync_modal)return"";
+  var p=buildIglesiaRegistroPayload(S.sync_month);
+  return'<div class="modal-bg" onclick="if(event.target===this){S.sync_modal=false;draw()}"><div class="modal-box">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center"><h3>🔄 Sincronizar con Registro de Iglesia</h3><button class="chip" onclick="S.sync_modal=false;draw()">✕ Cerrar</button></div>'
+    +'<p class="note">Conecta la app directamente con tu libro <b>Iglesia_Registro general</b> en Google Drive (hojas <i>Finanzas semanales, Diezmos, Asistencia semanal, Miembros e Historial</i>).</p>'
+    +'<label>📅 Mes a sincronizar</label><input type="month" value="'+esc(S.sync_month)+'" onchange="S.sync_month=this.value;draw()">'
+    +'<div class="card t-azul" style="padding:12px;margin:10px 0">'
+    +'<b>📦 Resumen listo para '+esc(p.mes)+' '+p.anio+':</b>'
+    +'<p class="note" style="margin:4px 0">• <b>'+p.finanzas_semanales.length+'</b> filas en Finanzas semanales (Ingresos: '+FM(p.informe.totIng)+' · Egresos: '+FM(p.informe.totGas)+')<br>'
+    +'• <b>'+p.diezmos.length+'</b> registros en Diezmos con cédula (Total: '+FM(p.informe.diezmos)+')<br>'
+    +'• <b>'+p.asistencia_semanal.length+'</b> domingos en Asistencia semanal (Prom. E.D.: '+p.informe.totED+')<br>'
+    +'• <b>'+p.miembros.length+'</b> personas en Miembros</p>'
+    +'</div>'
+    +'<label>🔗 URL del Web App (Google Apps Script)</label>'
+    +'<div style="display:flex;gap:6px"><input id="sync_url_in" placeholder="https://script.google.com/macros/s/.../exec" value="'+esc(S.sync_url)+'"><button class="chip" onclick="saveSheetsSyncUrl()">Guardar</button></div>'
+    +'<div class="grid2" style="margin-top:10px">'
+    +'<button class="btn" style="margin:0;background:#2F9E5B" onclick="pushToIglesiaRegistro()"'+(S.sync_busy?' disabled':'')+'>⬆️ Enviar a Google Sheets</button>'
+    +'<button class="btn alt" style="margin:0" onclick="pullFromIglesiaRegistro()"'+(S.sync_busy?' disabled':'')+'>⬇️ Traer de Google Sheets</button>'
+    +'</div>'
+    +(S.sync_log?'<div class="alert" style="margin-top:10px">'+esc(S.sync_log)+'</div>':'')
+    +'<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">'
+    +'<button class="btn alt sm" style="margin:0" onclick="downloadSheetsCSVBundle(S.sync_month)">📥 Descargar CSV listo para Iglesia_Registro general</button>'
+    +'<details style="margin-top:10px"><summary>📘 ¿Cómo activar la URL automática en 1 minuto?</summary>'
+    +'<p class="note">1. Abre <b>Iglesia_Registro general</b> en Google Drive.<br>2. Ve a <b>Extensiones → Apps Script</b>.<br>3. Pega el archivo <code>AppsScript_Iglesia_Registro.gs</code> incluido en tu paquete ZIP.<br>4. Haz clic en <b>Implementar → Nueva implementación → Aplicación web</b> (Acceso: <i>Cualquier persona</i>) y pega aquí la URL generada.</p>'
+    +'</details>'
+    +'</div></div>';
+}
 
 setupAutoUpdate();
 boot();
