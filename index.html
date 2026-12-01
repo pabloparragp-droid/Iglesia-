@@ -1090,7 +1090,7 @@ function toggleAllAsis(val){
   draw();
 }
 var GR=[["damas","Damas","g1","#D6336C","👩"],["caballeros","Caballeros","g2","#1565C0","👨"],["ninos","Niños","g3","#E07B12","🧒"],["jovenes","Jóvenes","g4","#2F9E5B","🧑"],["ancianos","Ancianos","g5","#8E4FC7","🧓"],["visitantes","Visitantes","g6","#00897B","👋"]];
-var GR_CEL=[["damas","Adultos","g1","#1565C0","👥"],["ninos","Niños","g3","#E07B12","🧒"]];
+var GR_CEL=[["damas","Adultos","g1","#1565C0","👥"],["ninos","Niños","g3","#E07B12","🚸"]];
 var DZ=["diezmadores","Diezmadores","g7","#D4AF37","🪙"];
 function isCellEv(ev){return String(ev||"").indexOf("Célula")===0}
 function getGrList(ev){return isCellEv(ev)?GR_CEL:GR}
@@ -1124,7 +1124,7 @@ function agen(evKey,cellName){
     }
   }
   var grList=getGrList(evName),isCel=isCellEv(evName);
-  var h='<div class="card"><h3>🔢 '+titleLbl+'</h3><p class="note">Anota cuántas personas asistieron'+(isCel?' (Adultos y Niños)':' por grupo')+', sin nombres. Si ese día tomaste asistencia por lista, usa solo una para no duplicar.</p>'+cellSelHtml+'<label>Fecha</label><input type="date" value="'+t+'" onchange="S.gd=this.value;draw()">';
+  var h='<div class="card"><h3>🔢 '+titleLbl+'</h3><p class="note">Anota cuántas personas asistieron'+(isCel?' (solo Adultos y Niños 🚸)':' por grupo')+', sin nombres. Si ese día tomaste asistencia por lista, usa solo una para no duplicar.</p>'+cellSelHtml+'<label>Fecha</label><input type="date" value="'+t+'" onchange="S.gd=this.value;draw()">';
   grList.forEach(function(g){
     var fieldVal=isCel&&g[0]==="damas"?cellAdultsCount(ex):(ex[g[0]]||0);
     h+='<label>'+g[4]+' '+g[1]+'</label><input id="'+g[2]+'" type="number" min="0" inputmode="numeric" value="'+fieldVal+'" oninput="gtot()">';
@@ -1149,7 +1149,7 @@ function agen(evKey,cellName){
   var rec=evAG.slice(0,8);
   if(rec.length){
     var recInner=rec.map(function(g){
-      var detTx=isCel?('Adultos '+cellAdultsCount(g)+' · Niños '+(g.ninos||0)):('Damas '+(g.damas||0)+' · Caballeros '+(g.caballeros||0)+' · Niños '+(g.ninos||0)+' · Jóvenes '+(g.jovenes||0)+' · Ancianos '+(g.ancianos||0)+' · Visitantes '+(g.visitantes||0)+(evName==="Culto dominical"?' · Diezmadores '+(g.diezmadores||0):''));
+      var detTx=isCel?('👥 Adultos '+cellAdultsCount(g)+' · 🚸 Niños '+(g.ninos||0)):('Damas '+(g.damas||0)+' · Caballeros '+(g.caballeros||0)+' · Niños '+(g.ninos||0)+' · Jóvenes '+(g.jovenes||0)+' · Ancianos '+(g.ancianos||0)+' · Visitantes '+(g.visitantes||0)+(evName==="Culto dominical"?' · Diezmadores '+(g.diezmadores||0):''));
       return'<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><b>'+fd(g.event_date)+' · total '+gtt(g)+(evName==="Culto dominical"?' · 🪙 '+(g.diezmadores||0)+' diezmadores':'')+'</b>'+((isPastor()||isCellLeaderOrAsst())&&g.id?'<button class="chip" style="color:#D6336C;border-color:#D6336C" onclick="gdel('+g.id+')">🗑️ Borrar</button>':'')+'</div><p class="note">'+detTx+'</p></div>';
     }).join("");
     h+=foldBtn("ag_rec_"+evName,"🗓️","Historial de últimos conteos",rec.length,"#00897B",recInner,false);
@@ -3587,16 +3587,23 @@ async function saveCoordBirthday(personId){
 // ===== INFORME MENSUAL =====
 function informe0(){var ms=[],cur=today().slice(0,7)+"-01";AR.forEach(function(r){if(ms.indexOf(r.month)<0)ms.push(r.month)});AGM.forEach(function(r){if(ms.indexOf(r.month)<0)ms.push(r.month)});if(ms.indexOf(cur)<0)ms.push(cur);ms.sort().reverse();if(!S.im||ms.indexOf(S.im)<0)S.im=ms[0];
 var m=S.im,g=function(e){return AR.filter(function(r){return r.month===m&&r.event===e})[0]||{sessions:0,present_total:0}},av=function(x){return x.sessions?Math.round(x.present_total/x.sessions):0},cu=g("Culto dominical"),ce=g("Célula"),
-cl=AM.filter(function(r){return r.month===m&&r.event==="Célula"}).sort(function(a,b){return a.cell>b.cell?1:-1}),nm=MS[+m.slice(5,7)-1]+" "+m.slice(0,4),
+cl=AM.filter(function(r){return r.month===m&&r.event==="Célula"}).sort(function(a,b){return a.cell>b.cell?1:-1}),
+celGenMes=AG.filter(function(g){return String(g.event||"").indexOf("Célula")===0&&String(g.event_date||"").slice(0,7)===m.slice(0,7)}),
+celGenTot=celGenMes.reduce(function(s,g){return s+gtt(g)},0),
+celGenAdult=celGenMes.reduce(function(s,g){return s+cellAdultsCount(g)},0),
+celGenNinos=celGenMes.reduce(function(s,g){return s+(g.ninos||0)},0),
+celGenPromAdult=celGenMes.length?Math.round(celGenAdult/celGenMes.length):0,
+celGenPromNinos=celGenMes.length?Math.round(celGenNinos/celGenMes.length):0,
+nm=MS[+m.slice(5,7)-1]+" "+m.slice(0,4),
 vis=P.filter(function(p){return p.stage==="Visitante"}).length,bap=P.filter(function(p){return p.bap}).length;
 var gg=gcu(m),desgloseTx="";
 if(gg.sessions){
   cu={sessions:gg.sessions,present_total:gg.total};
   desgloseTx="\n  · Damas: "+gg.damas+" (prom. "+Math.round(gg.damas/gg.sessions)+")\n  · Caballeros: "+gg.caballeros+" (prom. "+Math.round(gg.caballeros/gg.sessions)+")\n  · Jóvenes: "+gg.jovenes+" (prom. "+Math.round(gg.jovenes/gg.sessions)+")\n  · Niños: "+gg.ninos+" (prom. "+Math.round(gg.ninos/gg.sessions)+")\n  · Ancianos: "+gg.ancianos+" (prom. "+Math.round(gg.ancianos/gg.sessions)+")\n  · Visitantes: "+gg.visitantes+" (prom. "+Math.round(gg.visitantes/gg.sessions)+")\n  · Diezmadores: "+gg.diezmadores+" (prom. "+Math.round(gg.diezmadores/gg.sessions)+")";
 }
-var tx="📋 Informe de "+nm+"\n\n⛪ Culto dominical\n- Domingos registrados: "+cu.sessions+"\n- Asistencia total: "+cu.present_total+"\n- Promedio por domingo: "+av(cu)+desgloseTx+"\n\n🏘️ Células\n"+(cl.length?cl.map(function(r){return"- "+r.cell+": "+r.sessions+" reuniones, asistencia total "+r.present_total+", promedio "+av(r)}).join("\n"):"- Sin asistencia de células registrada")+"\n\n👥 Congregación\n- Personas registradas: "+P.length+"\n- Visitantes: "+vis+"\n- Bautizados: "+bap;
-var celHtml=cl.length?cl.map(function(r){return'<p style="margin:8px 0"><b>'+esc(r.cell)+'</b>: '+r.sessions+' reuniones · total '+r.present_total+' · promedio '+av(r)+'</p>'}).join(""):'<p class="note">Aún no hay asistencia de células en este mes.</p>';
-return'<button class="btn alt no-print" style="margin:8px 0" onclick="switchTab(\'ini\')">← Volver a Inicio</button><div class="card"><h3>📄 Informe mensual</h3><label class="no-print">Mes</label><select class="no-print" onchange="S.im=this.value;draw()">'+ms.map(function(x){return'<option value="'+x+'"'+(x===m?" selected":"")+'>'+MS[+x.slice(5,7)-1]+" "+x.slice(0,4)+'</option>'}).join("")+'</select><p class="note">Periodo: <b>'+nm+'</b></p></div><div class="stats"><div class="stat" style="background:#1565C0"><b>'+cu.present_total+'</b>Asistencia a cultos</div><div class="stat" style="background:#2F9E5B"><b>'+av(cu)+'</b>Promedio por domingo</div><div class="stat" style="background:#8E4FC7"><b>'+ce.present_total+'</b>Asistencia a células</div><div class="stat" style="background:#E07B12"><b>'+cu.sessions+'</b>Domingos registrados</div></div>'+foldBtn("inf_cel","🏘️","Detalle de células",cl.length,"#00897B",celHtml,false)+'<div class="grid2 no-print" style="margin-top:10px"><a class="btn" style="display:block;text-align:center;text-decoration:none;background:#25D366;margin:0" href="https://wa.me/?text='+encodeURIComponent(tx)+'" target="_blank" rel="noopener">💬 WhatsApp</a><button class="btn alt" style="margin:0" onclick="window.print()">🖨️ Imprimir / PDF</button></div>'+(canEditFinanzas()||isCoordinador()?'<button class="btn no-print" style="background:#2F9E5B;margin-top:8px" onclick="S.sync_month=\''+esc(m)+'\';S.sync_modal=true;draw()">🔄 Sincronizar Informe con Iglesia_Registro general (Google Sheets)</button>':'')+''}
+var tx="📋 Informe de "+nm+"\n\n⛪ Culto dominical\n- Domingos registrados: "+cu.sessions+"\n- Asistencia total: "+cu.present_total+"\n- Promedio por domingo: "+av(cu)+desgloseTx+"\n\n🏘️ Células (Grupos Familiares)\n"+(celGenMes.length?("- Reuniones registradas (conteo general): "+celGenMes.length+"\n- Total asistentes: "+celGenTot+" (👥 Adultos: "+celGenAdult+" · 🚸 Niños: "+celGenNinos+")\n- Promedio por reunión: "+Math.round(celGenTot/celGenMes.length)+" (👥 Adultos: "+celGenPromAdult+" · 🚸 Niños: "+celGenPromNinos+")"+(cl.length?"\n"+cl.map(function(r){return"- "+r.cell+" (lista): "+r.sessions+" reuniones, total "+r.present_total+", prom. "+av(r)}).join("\n"):"")):(cl.length?cl.map(function(r){return"- "+r.cell+": "+r.sessions+" reuniones, asistencia total "+r.present_total+", promedio "+av(r)}).join("\n"):"- Sin asistencia de células registrada"))+"\n\n👥 Congregación\n- Personas registradas: "+P.length+"\n- Visitantes: "+vis+"\n- Bautizados: "+bap;
+var celHtml=(celGenMes.length?'<div class="alert" style="margin-bottom:8px"><b>🔢 Conteo general de células ('+celGenMes.length+' reuniones):</b> Total <b>'+celGenTot+'</b> · 👥 Adultos: <b>'+celGenAdult+'</b> (prom. <b>'+celGenPromAdult+'</b>) · 🚸 Niños: <b>'+celGenNinos+'</b> (prom. <b>'+celGenPromNinos+'</b>)</div>':'')+(cl.length?cl.map(function(r){return'<p style="margin:8px 0"><b>'+esc(r.cell)+'</b>: '+r.sessions+' reuniones · total '+r.present_total+' · promedio '+av(r)+'</p>'}).join(""):(!celGenMes.length?'<p class="note">Aún no hay asistencia de células en este mes.</p>':''));
+return'<button class="btn alt no-print" style="margin:8px 0" onclick="switchTab(\'ini\')">← Volver a Inicio</button><div class="card"><h3>📄 Informe mensual</h3><label class="no-print">Mes</label><select class="no-print" onchange="S.im=this.value;draw()">'+ms.map(function(x){return'<option value="'+x+'"'+(x===m?" selected":"")+'>'+MS[+x.slice(5,7)-1]+" "+x.slice(0,4)+'</option>'}).join("")+'</select><p class="note">Periodo: <b>'+nm+'</b></p></div><div class="stats"><div class="stat" style="background:#1565C0"><b>'+cu.present_total+'</b>Asistencia a cultos</div><div class="stat" style="background:#2F9E5B"><b>'+av(cu)+'</b>Promedio por domingo</div><div class="stat" style="background:#8E4FC7"><b>'+(celGenTot||ce.present_total)+'</b>Asistencia a células'+(celGenMes.length?' ('+celGenPromAdult+' 👥 / '+celGenPromNinos+' 🚸 prom.)':'')+'</div><div class="stat" style="background:#E07B12"><b>'+cu.sessions+'</b>Domingos registrados</div></div>'+foldBtn("inf_cel","🏘️","Detalle de células",cl.length,"#00897B",celHtml,false)+'<div class="grid2 no-print" style="margin-top:10px"><a class="btn" style="display:block;text-align:center;text-decoration:none;background:#25D366;margin:0" href="https://wa.me/?text='+encodeURIComponent(tx)+'" target="_blank" rel="noopener">💬 WhatsApp</a><button class="btn alt" style="margin:0" onclick="window.print()">🖨️ Imprimir / PDF</button></div>'+(canEditFinanzas()||isCoordinador()?'<button class="btn no-print" style="background:#2F9E5B;margin-top:8px" onclick="S.sync_month=\''+esc(m)+'\';S.sync_modal=true;draw()">🔄 Sincronizar Informe con Iglesia_Registro general (Google Sheets)</button>':'')+''}
 function informe(){return informe0()+gcard(S.im)}
 
 function pwform(){return'<div class="card"><h3>🔑 '+(S.rec?"Crea tu nueva contraseña":"Cambiar contraseña")+'</h3><label>Nueva contraseña (mínimo 6 caracteres)</label><input id="n1" type="password" autocomplete="new-password"><label>Repite la contraseña</label><input id="n2" type="password" autocomplete="new-password"><button class="btn" onclick="setpw()">Guardar contraseña</button>'+(S.rec?'':'<button class="btn alt" onclick="S.pw=false;draw()">Cancelar</button>')+'</div>'}
@@ -4821,7 +4828,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.11.29.3";
+var APP_VERSION = "2026.12.01.1";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
@@ -5151,7 +5158,7 @@ function buildIglesiaRegistroPayload(ym){
   var promAdultED=Math.max(0,promED-promNinosED);
   var cellSess=AG.filter(function(g){return String(g.event||"").indexOf("Célula")===0&&String(g.event_date||"").slice(0,7)===targetYm});
   var promNinosGF=cellSess.length?Math.round(cellSess.reduce(function(s,g){return s+(g.ninos||0)},0)/cellSess.length):0;
-  var promAdultGF=cellSess.length?Math.round(cellSess.reduce(function(s,g){return s+Math.max(0,gtt(g)-(g.ninos||0))},0)/cellSess.length):0;
+  var promAdultGF=cellSess.length?Math.round(cellSess.reduce(function(s,g){return s+cellAdultsCount(g)},0)/cellSess.length):0;
 
   var sumDiezmos=finSemanalesRows.reduce(function(s,r){return s+r.diezmos},0);
   var sumOfrendas=finSemanalesRows.reduce(function(s,r){return s+r.ofrendas},0);
