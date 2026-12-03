@@ -1012,8 +1012,8 @@ function queueProgress(it){
   lset("pending_board_sync",l.slice(-30));
 }
 function removePending(it){lset("pending_board_sync",getPendingSync().filter(function(x){return !sameProgress(x,it)}))}
-function isSyncMarked(uid,k){var m=lget("synced_exams",{});return !!m[uid+"|"+k]}
-function markSynced(uid,k){var m=lget("synced_exams",{});m[uid+"|"+k]=1;lset("synced_exams",m)}
+function isSyncMarked(uid,k){var m=lget("synced_exams",{});return !!m[uid+"|v2|"+k]}
+function markSynced(uid,k){var m=lget("synced_exams",{});m[uid+"|v2|"+k]=1;lset("synced_exams",m)}
 async function pushProgressToDb(it){
   if(!SB||!U||it.uid!==U.id)return false;
   try{
@@ -4039,33 +4039,37 @@ var DEFAULT_BASE_PREVIA_1={
 function normPersonName(s){
   return String(s||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 }
+function nameTokens(n){
+  return normPersonName(n).split(/\s+/).filter(function(t){return t.length>=3});
+}
+// Dos nombres "chocan" si cada uno tiene una palabra que el otro no tiene
+// (Pablo Emilio Parra vs Pablo David Parra). "Pablo Parra" vs "Pablo Emilio Parra" no chocan.
+function namesConflict(a,b){
+  var ta=nameTokens(a),tb=nameTokens(b);
+  if(!ta.length||!tb.length)return false;
+  var aOnly=ta.filter(function(t){return tb.indexOf(t)<0});
+  var bOnly=tb.filter(function(t){return ta.indexOf(t)<0});
+  return aOnly.length>0&&bOnly.length>0;
+}
 function findMyDiscipleRecord(){
   if(!P||!P.length)return null;
+  var myNameRaw=ME&&ME.name?ME.name:"";
+  var myName=normPersonName(myNameRaw);
+  function okName(p){return !myName||!namesConflict(myNameRaw,p.name||"")}
   if(U&&U.id){
-    var byUid=P.filter(function(p){return p.user_id===U.id})[0];
-    if(byUid)return byUid;
+    var byUid=P.filter(function(p){return p.user_id===U.id&&okName(p)});
+    var uidExact=byUid.filter(function(p){return normPersonName(p.name)===myName})[0];
+    if(uidExact)return uidExact;
+    if(byUid[0])return byUid[0];
   }
   var myEmail=U&&U.email?String(U.email).trim().toLowerCase():"";
   if(myEmail){
-    var byEmail=P.filter(function(p){return(p.email&&String(p.email).trim().toLowerCase()===myEmail)})[0];
+    var byEmail=P.filter(function(p){return p.email&&String(p.email).trim().toLowerCase()===myEmail&&okName(p)})[0];
     if(byEmail)return byEmail;
   }
-  var myName=ME&&ME.name?normPersonName(ME.name):"";
   if(myName){
     var byExact=P.filter(function(p){return normPersonName(p.name)===myName})[0];
     if(byExact)return byExact;
-    var myTokens=myName.split(/\s+/).filter(function(t){return t.length>=3});
-    if(myTokens.length){
-      var byPartial=P.filter(function(p){
-        var pNorm=normPersonName(p.name||"");
-        if(!pNorm)return false;
-        if(pNorm.indexOf(myName)>-1||myName.indexOf(pNorm)>-1)return true;
-        var pTokens=pNorm.split(/\s+/);
-        var hits=myTokens.filter(function(tok){return pTokens.indexOf(tok)>-1});
-        return hits.length>=Math.min(2,myTokens.length);
-      })[0];
-      if(byPartial)return byPartial;
-    }
   }
   return null;
 }
@@ -5227,7 +5231,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.12.02.7";
+var APP_VERSION = "2026.12.02.8";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
