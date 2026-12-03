@@ -274,11 +274,40 @@ function showFatalError(stage,err){
       +'</div>';
   }
 }
+function appIsUp(){return typeof S!=="undefined"&&!!S&&S.booted===true}
+function isNetErr(e){
+  var m=String((e&&(e.message||e.error_description))||e||"");
+  return navigator.onLine===false||/fetch|network|load failed|timeout|timed out|abort|conexi/i.test(m);
+}
+function showOfflineBar(){
+  try{
+    var b=document.getElementById("offline_bar");
+    if(!b){
+      b=document.createElement("div");b.id="offline_bar";b.setAttribute("role","status");
+      b.style.cssText="position:fixed;top:0;left:0;right:0;z-index:30;background:#B45309;color:#fff;text-align:center;font:700 15px system-ui,sans-serif;padding:calc(6px + env(safe-area-inset-top,0px)) 10px 6px;pointer-events:none";
+      b.textContent="📡 Sin conexión · reintentando…";
+      document.body.appendChild(b);
+    }
+    b.style.display="block";
+  }catch(e){}
+}
+function hideOfflineBar(){try{var b=document.getElementById("offline_bar");if(b)b.style.display="none"}catch(e){}}
 window.addEventListener("error",function(ev){
+  if(appIsUp()){try{console.warn("Error en la app:",ev&&ev.message)}catch(e){}return}
   if(ev&&ev.message)showFatalError("Script en navegador",ev.message+(ev.lineno?" (línea "+ev.lineno+")":""));
 });
 window.addEventListener("unhandledrejection",function(ev){
+  if(appIsUp()){
+    try{console.warn("Promesa sin resolver:",ev&&ev.reason)}catch(e){}
+    if(isNetErr(ev&&ev.reason))showOfflineBar();
+    return;
+  }
   showFatalError("Promesa sin resolver",ev&&ev.reason?ev.reason:"Error de conexión");
+});
+window.addEventListener("offline",function(){if(appIsUp())showOfflineBar()});
+window.addEventListener("online",function(){
+  if(!appIsUp()||!U||!ME||ME.role==="pendiente"){hideOfflineBar();return}
+  load().then(function(ok){if(ok!==false)hideOfflineBar()}).catch(function(){});
 });
 
 var SB=null;
@@ -563,6 +592,8 @@ function startTeamActivityWatcher(){
   if(_teamPollTimer)clearInterval(_teamPollTimer);
   _teamPollTimer=setInterval(async function(){
     if(!U||!ME||ME.role==="pendiente")return;
+    if(document.visibilityState==="hidden")return;
+    if(navigator.onLine===false){showOfflineBar();return}
     try{
       var prevNotifs=JSON.stringify(S.mod_notifs||{});
       await load();
@@ -872,7 +903,7 @@ async function boot(){
     var s=await SB.auth.getSession();
     if(s.error)throw s.error;
     U=(s.data&&s.data.session&&s.data.session.user)||null;
-    if(!U){ME=null;draw();return}
+    if(!U){ME=null;S.booted=true;draw();return}
     var r=await SB.from("profiles").select("*").eq("id",U.id).maybeSingle();
     if(r.error)throw r.error;
     var rawMe=r.data||{role:"pendiente",cell:null,name:""};
@@ -890,6 +921,7 @@ async function boot(){
       checkFirstTimeWelcome();
       startTeamActivityWatcher();
     }
+    S.booted=true;
     draw();
     checkSub();
   }catch(e){
@@ -953,9 +985,17 @@ async function load(){
     if(R[21]&&!R[21].error){S.worship_songs=(R[21].data||[]).map(normalizeWorshipSongRow);lset("worship_songs",S.worship_songs)}
     if(R[22]&&!R[22].error){S.worship_inv=(R[22].data||[]).map(normalizeWorshipInvRow);lset("worship_inv",S.worship_inv)}
     if(R[23]&&!R[23].error){S.worship_funds=(R[23].data||[]).map(normalizeWorshipFundRow);lset("worship_funds",S.worship_funds)}
-    setT()
+    setT();
+    hideOfflineBar();
+    return true;
   }catch(e){
+    if(appIsUp()){
+      if(isNetErr(e))showOfflineBar();
+      else{try{console.warn("No se pudieron actualizar los datos:",e)}catch(x){}}
+      return false;
+    }
     showFatalError("Cargar datos de la aplicación",e);
+    return false;
   }
 }
 function setT(){var t=today();S.T={};AT.forEach(function(x){if(x.event_date===t&&x.event===S.ev&&x.present)S.T[x.person_id]=true})}
@@ -4152,13 +4192,16 @@ async function submitLessonQuiz(lessonId){
   if(!l){l=DL.filter(function(x){return x.id===lessonId})[0];}
   if(!l)return;
   var quiz=Array.isArray(l.quiz)?l.quiz:[];
+  var correct=0;
   for(var i=0;i<quiz.length;i++){
     if(S.dl_ans[i]===undefined){toast("Responde todas las preguntas antes de presentar el autoexamen");return}
-    if(S.dl_ans[i]!==quiz[i].a){toast("La pregunta "+(i+1)+" no es correcta. Repasa la lección e inténtalo de nuevo.");return}
+    if(S.dl_ans[i]===quiz[i].a)correct++;
   }
-  await markLessonComplete(lessonId);
+  var pctQuiz=quiz.length?Math.round(correct/quiz.length*100):100;
+  if(pctQuiz<70){toast("Obtuviste "+pctQuiz+"% ("+correct+" de "+quiz.length+"). Necesitas mínimo 70%. Repasa la lección e inténtalo de nuevo.");return}
+  await markLessonComplete(lessonId,pctQuiz);
 }
-async function markLessonComplete(lessonId){
+async function markLessonComplete(lessonId,scorePct){
   if(!canAccessLessonsAndExams()){toast("No tienes permiso para completar lecciones o exámenes");return}
   var lv=S.dl_lv||1;
   var list=levelLessons(lv),idx=list.findIndex(function(x){return x.id===lessonId}),l=list[idx];
@@ -4180,7 +4223,7 @@ async function markLessonComplete(lessonId){
       level:lv,
       step:l.step,
       is_final:!!l.is_final,
-      score:100,
+      score:(typeof scorePct==="number"?scorePct:100),
       badge:badge
     },{onConflict:"user_id,lesson_id"});
   }
@@ -5041,7 +5084,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.12.02.2";
+var APP_VERSION = "2026.12.02.4";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
@@ -5112,13 +5155,27 @@ async function forceAppUpdate(){
   }, 450);
 }
 
+var _lastVerCheck = 0, _lastVerTag = "";
 async function checkRemoteVersion(silent){
   try{
+    var nowT = Date.now();
+    if(nowT - _lastVerCheck < 60000) return;
+    _lastVerCheck = nowT;
+    if(_lastVerTag){
+      try{
+        var hr = await fetch(location.pathname + "?nocache=" + Date.now(), { method: "HEAD", cache: "no-store" });
+        if(hr && hr.ok){
+          var tg = hr.headers.get("etag") || hr.headers.get("last-modified") || "";
+          if(tg && tg === _lastVerTag) return;
+        }
+      }catch(e){ return; }
+    }
     var res = await fetch(location.pathname + "?nocache=" + Date.now(), {
       cache: "no-store",
       headers: { "Cache-Control": "no-cache", "Pragma": "no-cache" }
     });
     if(!res || !res.ok) return;
+    _lastVerTag = res.headers.get("etag") || res.headers.get("last-modified") || "";
     var txt = await res.text();
     var m = txt.match(/var\s+APP_VERSION\s*=\s*"([^"]+)"/);
     if(m && m[1] && m[1] !== APP_VERSION){
@@ -5190,7 +5247,7 @@ function setupAutoUpdate(){
   window.addEventListener("focus", function(){ checkRemoteVersion(true); });
   window.addEventListener("online", function(){ checkRemoteVersion(true); });
   setTimeout(function(){ checkRemoteVersion(true); }, 3000);
-  setInterval(function(){ checkRemoteVersion(true); }, 45000);
+  setInterval(function(){ checkRemoteVersion(true); }, 120000);
 }
 
 // Watchdog de arranque: evita que la pantalla se quede congelada en "Cargando..."
