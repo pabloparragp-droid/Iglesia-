@@ -312,7 +312,7 @@ window.addEventListener("unhandledrejection",function(ev){
 window.addEventListener("offline",function(){if(appIsUp())showOfflineBar()});
 window.addEventListener("online",function(){
   if(!appIsUp()||!U||!ME||ME.role==="pendiente"){hideOfflineBar();return}
-  load().then(function(ok){if(ok!==false){hideOfflineBar();if(S._stale){S._stale=false;draw()}}}).catch(function(){});
+  load().then(function(ok){if(ok!==false){hideOfflineBar();if(S._stale){S._stale=false;draw()}flushPendingSync()}}).catch(function(){});
 });
 
 var SB=null;
@@ -1003,6 +1003,49 @@ function restoreSnapshot(){
     AN=sn.AN||[];PR=sn.PR||[];TE=sn.TE||[];MR=sn.MR||[];RP=sn.RP||[];DL=sn.DL||[];DP=sn.DP||[];AG=sn.AG||[];
     return true;
   }catch(e){return false}
+}
+function getPendingSync(){var l=lget("pending_board_sync",[]);return Array.isArray(l)?l:[]}
+function sameProgress(a,b){return a.uid===b.uid&&a.level===b.level&&a.step===b.step&&a.lessonId===b.lessonId&&!!a.isFinal===!!b.isFinal}
+function queueProgress(it){
+  var l=getPendingSync().filter(function(x){return !sameProgress(x,it)});
+  l.push(it);
+  lset("pending_board_sync",l.slice(-30));
+}
+function removePending(it){lset("pending_board_sync",getPendingSync().filter(function(x){return !sameProgress(x,it)}))}
+function isSyncMarked(uid,k){var m=lget("synced_exams",{});return !!m[uid+"|"+k]}
+function markSynced(uid,k){var m=lget("synced_exams",{});m[uid+"|"+k]=1;lset("synced_exams",m)}
+async function pushProgressToDb(it){
+  if(!SB||!U||it.uid!==U.id)return false;
+  try{
+    if(it.lessonId>0){
+      var r1=await SB.from("disciple_progress").upsert({
+        user_id:U.id,lesson_id:it.lessonId,level:it.level,step:it.step,
+        is_final:!!it.isFinal,score:it.score,badge:it.badge
+      },{onConflict:"user_id,lesson_id"});
+      if(r1&&r1.error)return false;
+    }
+    var okBoard=await syncPersonBoardFromLesson(it.level,it.nextStep,!!it.isFinal,it.badge);
+    return okBoard!==false;
+  }catch(e){return false}
+}
+var _flushingSync=false;
+async function flushPendingSync(){
+  if(_flushingSync||!SB||!U)return 0;
+  var l=getPendingSync().filter(function(x){return x.uid===U.id});
+  if(!l.length)return 0;
+  _flushingSync=true;
+  var done=0;
+  try{
+    for(var i=0;i<l.length;i++){
+      var ok=await pushProgressToDb(l[i]);
+      if(!ok)break;
+      removePending(l[i]);
+      done++;
+    }
+  }catch(e){}
+  _flushingSync=false;
+  if(done>0){try{await load()}catch(e){}}
+  return done;
 }
 var _loadPromise=null,_lastLoadOk=0,_rtDirty=false,_pollFail=0,_pollNext=0;
 function load(){
@@ -4037,6 +4080,7 @@ async function syncPersonBoardFromLesson(level,nextStep,isGraduated,earnedBadge)
   var lv=level||1;
   var st=Math.max(1,nextStep||1);
   var myRec=findMyDiscipleRecord();
+  var boardOk=false;
   if(!myRec&&SB&&U&&ME&&ME.name){
     try{
       var initLvlStr="Nivel "+lv+" · Paso "+st;
@@ -4090,9 +4134,10 @@ async function syncPersonBoardFromLesson(level,nextStep,isGraduated,earnedBadge)
         lvl:newLvlStr
       };
       if(U&&U.id&&!myRec.user_id)updPayload.user_id=U.id;
-      var upd=await SB.from("people").update(updPayload).eq("id",myRec.id);
-      if(upd&&upd.error&&typeof SB.rpc==="function"){
-        await SB.rpc("move_disciple",{
+      var upd=await SB.from("people").update(updPayload).eq("id",myRec.id).select("id");
+      if(upd&&!upd.error&&upd.data&&upd.data.length>0){boardOk=true}
+      else if(typeof SB.rpc==="function"){
+        var mv=await SB.rpc("move_disciple",{
           p_id:myRec.id,
           p_level:targetLv,
           p_step:targetSt,
@@ -4101,6 +4146,7 @@ async function syncPersonBoardFromLesson(level,nextStep,isGraduated,earnedBadge)
           p_started:myRec.started||null,
           p_lvl:newLvlStr
         });
+        if(mv&&!mv.error)boardOk=true;
       }
     }catch(e){}
     if(earnedBadge){
@@ -4117,13 +4163,15 @@ async function syncPersonBoardFromLesson(level,nextStep,isGraduated,earnedBadge)
   }
   if(SB&&U&&typeof SB.rpc==="function"){
     try{
-      await SB.rpc("sync_disciple_level_progress",{
+      var sr=await SB.rpc("sync_disciple_level_progress",{
         p_level:lv,
         p_next_step:st,
         p_graduated:!!isGraduated
       });
+      if(sr&&!sr.error)boardOk=true;
     }catch(e){}
   }
+  return boardOk||(!myRec&&!(SB&&U&&ME&&ME.name));
 }
 function levelLessons(lv){
   var targetLv=parseInt(lv,10)||1;
@@ -4307,28 +4355,23 @@ async function markLessonComplete(lessonId,scorePct){
   var badge=l.is_final?("🛡️ Escudo de la Fe · Nivel "+lv+" Completado"):(lv===1&&l.step===0?"Base Previa 1 aprobada":"Nivel "+lv+" · Lección "+l.step+" completada");
   var nextStep=idx+1<list.length?Math.max(1,list[idx+1].step):Math.min(maxStepLv,(l.step||1)+1);
   saveLocalLessonDone(l.id);
-  if(l.id>0&&SB&&U){
-    await SB.from("disciple_progress").upsert({
-      user_id:U.id,
-      lesson_id:l.id,
-      level:lv,
-      step:l.step,
-      is_final:!!l.is_final,
-      score:(typeof scorePct==="number"?scorePct:100),
-      badge:badge
-    },{onConflict:"user_id,lesson_id"});
+  var item={uid:U?U.id:"local",lessonId:l.id>0?l.id:0,level:lv,step:l.step,
+    score:(typeof scorePct==="number"?scorePct:100),badge:badge,nextStep:nextStep,isFinal:!!l.is_final};
+  var synced=true;
+  if(SB&&U){
+    synced=await pushProgressToDb(item);
+    if(synced){await load()}else{queueProgress(item)}
   }
-  await syncPersonBoardFromLesson(lv,nextStep,!!l.is_final,badge);
-  if(SB&&U)await load();
   S.dl_ans={};
+  var warnTxt=" ⚠️ Se guardó en tu celular y el tablero se actualizará solo en cuanto el servidor responda.";
   if(l.is_final){
-    toast("🎉 ¡Felicitaciones! Aprobaste el Nivel "+lv+" y se sincronizó tu tablero.");
+    toast(synced?("🎉 ¡Felicitaciones! Aprobaste el Nivel "+lv+" y se sincronizó tu tablero."):("🎉 ¡Aprobaste el Nivel "+lv+"!"+warnTxt));
     S.dl_open=null;
   }else if(idx+1<list.length){
-    toast("✅ ¡Aprobado y sincronizado con el tablero! Se habilitó la siguiente lección.");
+    toast(synced?"✅ ¡Aprobado y sincronizado con el tablero! Se habilitó la siguiente lección.":("✅ ¡Aprobado! Se habilitó la siguiente lección."+warnTxt));
     S.dl_open=list[idx+1].id;
   }else{
-    toast("✅ ¡Lección completada y sincronizada con el tablero!");
+    toast(synced?"✅ ¡Lección completada y sincronizada con el tablero!":("✅ ¡Lección completada!"+warnTxt));
     S.dl_open=null;
   }
   draw();
@@ -5065,38 +5108,43 @@ async function persistExamApproval(payload, opts) {
   if (targetLv === 1) unlocked["step_" + effectiveNextStep] = true;
   lset("unlocked_lessons", unlocked);
 
-  // 4. Sincronizar directamente con el Tablero (tabla people + disciple_progress + RPC) en Supabase
+  // 4. Sincronizar con el Tablero (people + disciple_progress + RPC), confirmando que se guardó
+  var resultFlag = true;
   if (SB && U) {
-    try {
-      var targetLesson = lvList.filter(function(l) {
-        return l.id > 0 && (l.step === completedStep || (l.title && normalizeExamLessonKey(l.title) === normKey));
-      })[0];
-      if (targetLesson && targetLesson.id > 0) {
-        await SB.from("disciple_progress").upsert({
-          user_id: U.id,
-          lesson_id: targetLesson.id,
-          level: targetLv,
-          step: targetLesson.step,
-          is_final: !!targetLesson.is_final,
-          score: nota,
-          badge: badgeFormatted
-        }, { onConflict: "user_id,lesson_id" });
-      }
-      await syncPersonBoardFromLesson(targetLv, effectiveNextStep, isFinalExam, badgeFormatted);
-      if (!opts.skipReload) {
-        await load();
-      }
-    } catch (e) {}
+    var markKey = normKey + "|" + targetLv;
+    if (opts.fromScan && isSyncMarked(U.id, markKey)) return "done";
+    var targetLesson = lvList.filter(function(l) {
+      return l.id > 0 && (l.step === completedStep || (l.title && normalizeExamLessonKey(l.title) === normKey));
+    })[0];
+    var item = {
+      uid: U.id,
+      lessonId: (targetLesson && targetLesson.id > 0) ? targetLesson.id : 0,
+      level: targetLv,
+      step: targetLesson ? targetLesson.step : completedStep,
+      score: nota,
+      badge: badgeFormatted,
+      nextStep: effectiveNextStep,
+      isFinal: isFinalExam
+    };
+    var okPush = await pushProgressToDb(item);
+    if (okPush) {
+      markSynced(U.id, markKey);
+      if (!opts.skipReload) { await load(); }
+    } else {
+      if (!opts.fromScan) queueProgress(item);
+      resultFlag = "pending";
+    }
   }
 
-  return true;
+  return resultFlag;
 }
 
 // Escaneo proactivo de resultados de autoexamen guardados en localStorage (por si se abrió en otra pestaña o se recargó la app)
 async function resyncStoredExamResults(showFeedback) {
-  var syncedCount = 0;
+  var syncedCount = 0, pushedNow = 0;
   try {
     var candidates = [];
+    await flushPendingSync();
     for (var i = 0; i < localStorage.length; i++) {
       var k = localStorage.key(i);
       if (!k) continue;
@@ -5123,10 +5171,11 @@ async function resyncStoredExamResults(showFeedback) {
       if (grades[gk] && grades[gk].aprobado) candidates.push(grades[gk]);
     });
     for (var j = 0; j < candidates.length; j++) {
-      var ok = await persistExamApproval(candidates[j], { skipReload: true });
-      if (ok) syncedCount++;
+      var ok = await persistExamApproval(candidates[j], { skipReload: true, fromScan: true });
+      if (ok === true || ok === "done") syncedCount++;
+      if (ok === true) pushedNow++;
     }
-    if (syncedCount > 0 && SB && U) {
+    if (pushedNow > 0 && SB && U) {
       await load();
     }
   } catch (e) {}
@@ -5155,7 +5204,10 @@ window.addEventListener("message", async function(event) {
   var payloadCopy = Object.assign({}, data, { lessonId: rawId });
   var cfg = resolveNextLessonForExam(rawId);
   var ok = await persistExamApproval(payloadCopy);
-  if (ok) {
+  if (ok === "pending") {
+    toast("🎉 ¡Aprobado (" + nota + "%)! " + cfg.nextTitle + " desbloqueada. ⚠️ El tablero se actualizará solo en cuanto el servidor responda.");
+    if (typeof draw === "function") draw();
+  } else if (ok) {
     toast("🎉 ¡Aprobado (" + nota + "%)! Tablero sincronizado · " + cfg.nextTitle + " desbloqueada");
     if (typeof draw === "function") draw();
   }
@@ -5175,7 +5227,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.12.02.6";
+var APP_VERSION = "2026.12.02.7";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
