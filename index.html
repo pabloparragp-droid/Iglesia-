@@ -279,7 +279,11 @@ function isNetErr(e){
   var m=String((e&&(e.message||e.error_description))||e||"");
   return navigator.onLine===false||/fetch|network|load failed|timeout|timed out|abort|conexi/i.test(m);
 }
-function showOfflineBar(){
+function isBusyErr(e){
+  var m=String((e&&(e.message||e.error_description||e.details))||e||"");
+  return navigator.onLine===false||/pool|timed out|timeout|too many|503|502|504|failed to fetch|network|load failed|abort|conexi/i.test(m);
+}
+function showOfflineBar(msg){
   try{
     var b=document.getElementById("offline_bar");
     if(!b){
@@ -288,10 +292,11 @@ function showOfflineBar(){
       b.textContent="📡 Sin conexión · reintentando…";
       document.body.appendChild(b);
     }
+    if(msg)b.textContent=msg;
     b.style.display="block";
   }catch(e){}
 }
-function hideOfflineBar(){try{var b=document.getElementById("offline_bar");if(b)b.style.display="none"}catch(e){}}
+function hideOfflineBar(){try{var b=document.getElementById("offline_bar");if(b){b.style.display="none";b.textContent="📡 Sin conexión · reintentando…"}}catch(e){}}
 window.addEventListener("error",function(ev){
   if(appIsUp()){try{console.warn("Error en la app:",ev&&ev.message)}catch(e){}return}
   if(ev&&ev.message)showFatalError("Script en navegador",ev.message+(ev.lineno?" (línea "+ev.lineno+")":""));
@@ -307,7 +312,7 @@ window.addEventListener("unhandledrejection",function(ev){
 window.addEventListener("offline",function(){if(appIsUp())showOfflineBar()});
 window.addEventListener("online",function(){
   if(!appIsUp()||!U||!ME||ME.role==="pendiente"){hideOfflineBar();return}
-  load().then(function(ok){if(ok!==false)hideOfflineBar()}).catch(function(){});
+  load().then(function(ok){if(ok!==false){hideOfflineBar();if(S._stale){S._stale=false;draw()}}}).catch(function(){});
 });
 
 var SB=null;
@@ -600,17 +605,18 @@ function startTeamActivityWatcher(){
     if(!_rtDirty&&nowT-_lastLoadOk<180000){checkRemoteVersion(true);return}
     try{
       var prevNotifs=JSON.stringify(S.mod_notifs||{});
+      var wasStale=!!S._stale;
       var okLoad=await load();
       if(okLoad===false){
         _pollFail++;
         _pollNext=Date.now()+Math.min(300000,60000*Math.pow(2,_pollFail-1));
         return;
       }
-      _pollFail=0;_pollNext=0;_rtDirty=false;
+      _pollFail=0;_pollNext=0;_rtDirty=false;S._stale=false;
       await resyncStoredExamResults(false);
       evaluateSnapshotsForDots();
       checkRemoteVersion(true);
-      if(JSON.stringify(S.mod_notifs||{})!==prevNotifs && typeof draw==="function"){
+      if((wasStale||JSON.stringify(S.mod_notifs||{})!==prevNotifs) && typeof draw==="function"){
         draw();
       }
     }catch(e){}
@@ -896,7 +902,7 @@ async function auth(n){
   if(n&&!r.data.session){toast("Revisa tu correo para confirmar la cuenta");return}
   await boot()
 }
-async function out(){if(SB)await SB.auth.signOut();ME=null;U=null;P=[];draw()}
+async function out(){if(SB)await SB.auth.signOut();try{localStorage.removeItem("iccvgd_snap")}catch(e){}ME=null;U=null;P=[];draw()}
 function forceLoginScreen(){U=null;ME=null;S.rec=false;S.pw=false;draw()}
 async function retryBoot(){if($("app"))$("app").innerHTML='<p class="note">Reintentando conexión...</p>';await boot()}
 
@@ -944,10 +950,60 @@ async function boot(){
       setTimeout(boot,waitMs);
       return;
     }
+    var okFb=false;
+    if(U&&isBusyErr(e)){
+      try{
+        var rawS=localStorage.getItem("iccvgd_snap");
+        var snB=rawS?JSON.parse(rawS):null;
+        if(snB&&snB.uid===U.id&&snB.ME&&Date.now()-snB.t<7*864e5){ME=snB.ME;okFb=restoreSnapshot()}
+      }catch(x){okFb=false}
+    }
+    if(okFb){
+      S.booted=true;S._bootTries=0;S._stale=true;
+      showOfflineBar("📴 Mostrando datos guardados · reintentando…");
+      draw();
+      _pollNext=Date.now()+20000;_lastLoadOk=0;
+      try{startTeamActivityWatcher()}catch(x){}
+      return;
+    }
     showFatalError("Sesión o perfil en Supabase",e);
   }
 }
 
+async function runBatched(qs,size){
+  var out=[];
+  for(var i=0;i<qs.length;i+=size){
+    var part=await Promise.all(qs.slice(i,i+size));
+    for(var j=0;j<part.length;j++){
+      var r=part[j];
+      if(r&&r.error&&isBusyErr(r.error))throw r.error;
+    }
+    out=out.concat(part);
+  }
+  return out;
+}
+function saveSnapshot(){
+  try{
+    if(!U||!ME)return;
+    var snap={t:Date.now(),uid:U.id,ME:ME,
+      P:(P||[]).map(function(p){var c={};for(var k in p){if(k!=="tel"&&k!=="note")c[k]=p[k]}return c}),
+      AT:AT,AR:AR,AM:AM,CE:CE,AN:AN,PR:PR,TE:TE,MR:MR,RP:RP,DL:DL,DP:DP,AG:AG};
+    var js=JSON.stringify(snap);
+    if(js.length>1500000)return;
+    localStorage.setItem("iccvgd_snap",js);
+  }catch(e){}
+}
+function restoreSnapshot(){
+  try{
+    var raw=localStorage.getItem("iccvgd_snap");
+    if(!raw||!U)return false;
+    var sn=JSON.parse(raw);
+    if(!sn||sn.uid!==U.id||Date.now()-sn.t>7*864e5)return false;
+    P=sn.P||[];AT=sn.AT||[];AR=sn.AR||[];AM=sn.AM||[];CE=sn.CE||[];CELLS=CE.map(function(c){return c.name});
+    AN=sn.AN||[];PR=sn.PR||[];TE=sn.TE||[];MR=sn.MR||[];RP=sn.RP||[];DL=sn.DL||[];DP=sn.DP||[];AG=sn.AG||[];
+    return true;
+  }catch(e){return false}
+}
 var _loadPromise=null,_lastLoadOk=0,_rtDirty=false,_pollFail=0,_pollNext=0;
 function load(){
   if(_loadPromise)return _loadPromise;
@@ -961,7 +1017,7 @@ function load(){
 async function _loadImpl(){
   try{
     var d=new Date(Date.now()-42*864e5).toLocaleDateString("en-CA"),pa=isPastor()||isCellLeaderOrAsst(),pd=isDiscipulador(),none=Promise.resolve({data:[]});
-    var R=await Promise.all([
+    var R=await runBatched([
       SB.from("people_all").select("*").order("name"),
       SB.from("attendance").select("person_id,event_date,event,present").gte("event_date",d),
       SB.from("retos").select("key,pts").eq("user_id",U.id),
@@ -986,7 +1042,7 @@ async function _loadImpl(){
       SB.from("worship_songs").select("*").order("title",{ascending:true}),
       SB.from("worship_inventory").select("*").order("created_at",{ascending:false}),
       SB.from("worship_funds").select("*").order("entry_date",{ascending:false})
-    ]);
+    ],6);
     if(R[0].error)throw R[0].error;
     P=R[0].data||[];AT=R[1].data||[];R0={};(R[2].data||[]).forEach(function(x){R0[x.key]=x.pts});syncR0WithLocal();
     var x=R[3].data||[],mp={};
@@ -1015,12 +1071,18 @@ async function _loadImpl(){
     if(R[22]&&!R[22].error){S.worship_inv=(R[22].data||[]).map(normalizeWorshipInvRow);lset("worship_inv",S.worship_inv)}
     if(R[23]&&!R[23].error){S.worship_funds=(R[23].data||[]).map(normalizeWorshipFundRow);lset("worship_funds",S.worship_funds)}
     setT();
+    saveSnapshot();
     hideOfflineBar();
     return true;
   }catch(e){
     if(appIsUp()){
       if(isNetErr(e))showOfflineBar();
       else{try{console.warn("No se pudieron actualizar los datos:",e)}catch(x){}}
+      return false;
+    }
+    if(isBusyErr(e)&&restoreSnapshot()){
+      S._stale=true;
+      showOfflineBar("📴 Mostrando datos guardados · reintentando…");
       return false;
     }
     showFatalError("Cargar datos de la aplicación",e);
@@ -5113,7 +5175,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.12.02.5";
+var APP_VERSION = "2026.12.02.6";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
