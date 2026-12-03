@@ -583,6 +583,7 @@ function startTeamActivityWatcher(){
         var rec=(payload&&(payload.new||payload.old))||{};
         if(rec.user_id&&rec.user_id===U.id)return;
         if(rec.author_id&&rec.author_id===U.id)return;
+        _rtDirty=true;
         triggerModuleDot(mod,"Acción reciente en "+(MOD_LABELS[mod]||tbl),false);
       });
     });
@@ -594,9 +595,18 @@ function startTeamActivityWatcher(){
     if(!U||!ME||ME.role==="pendiente")return;
     if(document.visibilityState==="hidden")return;
     if(navigator.onLine===false){showOfflineBar();return}
+    var nowT=Date.now();
+    if(nowT<_pollNext)return;
+    if(!_rtDirty&&nowT-_lastLoadOk<180000){checkRemoteVersion(true);return}
     try{
       var prevNotifs=JSON.stringify(S.mod_notifs||{});
-      await load();
+      var okLoad=await load();
+      if(okLoad===false){
+        _pollFail++;
+        _pollNext=Date.now()+Math.min(300000,60000*Math.pow(2,_pollFail-1));
+        return;
+      }
+      _pollFail=0;_pollNext=0;_rtDirty=false;
       await resyncStoredExamResults(false);
       evaluateSnapshotsForDots();
       checkRemoteVersion(true);
@@ -604,7 +614,7 @@ function startTeamActivityWatcher(){
         draw();
       }
     }catch(e){}
-  }, 30000);
+  }, 60000);
 }
 
 // ===== TEMA CLARO / PASTEL / OSCURO =====
@@ -921,15 +931,34 @@ async function boot(){
       checkFirstTimeWelcome();
       startTeamActivityWatcher();
     }
-    S.booted=true;
+    S.booted=true;S._bootTries=0;
     draw();
     checkSub();
   }catch(e){
+    var mb=String((e&&(e.message||e.error_description))||e||"");
+    if((navigator.onLine!==false)&&/pool|timed out|timeout|too many|503|502|504|failed to fetch|network/i.test(mb)&&(S._bootTries||0)<3){
+      S._bootTries=(S._bootTries||0)+1;
+      var waitMs=[3000,8000,15000][S._bootTries-1];
+      var elB=$("app");
+      if(elB)elB.innerHTML='<p class="note">⏳ El servidor está ocupado. Reintentando ('+S._bootTries+' de 3)…</p>';
+      setTimeout(boot,waitMs);
+      return;
+    }
     showFatalError("Sesión o perfil en Supabase",e);
   }
 }
 
-async function load(){
+var _loadPromise=null,_lastLoadOk=0,_rtDirty=false,_pollFail=0,_pollNext=0;
+function load(){
+  if(_loadPromise)return _loadPromise;
+  _loadPromise=_loadImpl().then(function(ok){
+    if(ok)_lastLoadOk=Date.now();
+    _loadPromise=null;
+    return ok;
+  },function(e){_loadPromise=null;throw e});
+  return _loadPromise;
+}
+async function _loadImpl(){
   try{
     var d=new Date(Date.now()-42*864e5).toLocaleDateString("en-CA"),pa=isPastor()||isCellLeaderOrAsst(),pd=isDiscipulador(),none=Promise.resolve({data:[]});
     var R=await Promise.all([
@@ -5084,7 +5113,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.12.02.4";
+var APP_VERSION = "2026.12.02.5";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
