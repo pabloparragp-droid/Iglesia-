@@ -1015,12 +1015,12 @@ function removePending(it){lset("pending_board_sync",getPendingSync().filter(fun
 function isSyncMarked(uid,k){var m=lget("synced_exams",{});return !!m[uid+"|v2|"+k]}
 function markSynced(uid,k){var m=lget("synced_exams",{});m[uid+"|v2|"+k]=1;lset("synced_exams",m)}
 async function saveLevelProgress(it){
-  var lv=it.level,st=+it.step||0;
+  var lv=it.level,st=Number(it.step);
   var q=await SB.from("disciple_progress").select("id,completed_steps,final_exam_passed").eq("user_id",U.id).eq("level",lv).limit(1);
   if(q&&q.error)return q.error;
   var row=q&&q.data&&q.data[0];
   var steps=(row&&Array.isArray(row.completed_steps))?row.completed_steps.map(Number):[];
-  if(st>0&&steps.indexOf(st)<0)steps.push(st);
+  if(isFinite(st)&&st>=0&&steps.indexOf(st)<0)steps.push(st);
   steps.sort(function(a,b){return a-b});
   var payload={completed_steps:steps,final_exam_passed:!!(row&&row.final_exam_passed)||!!it.isFinal,updated_at:new Date().toISOString()};
   var r=(row&&row.id)
@@ -4215,6 +4215,10 @@ function isLessonDone(id,lv){
   if(localDone.indexOf(id)>-1)return true;
   // Sincronización desde Tablero -> Lecciones para Niveles 1, 2 y 3
   var boardSt=getBoardSyncedStepForLevel(targetLv);
+  if(boardSt>=1&&targetLv===1){
+    var bpItem=levelLessons(1).filter(function(x){return x.id===id})[0];
+    if(bpItem&&bpItem.step===0)return true;
+  }
   if(boardSt>1){
     var list=levelLessons(targetLv);
     var item=list.filter(function(x){return x.id===id})[0];
@@ -5174,6 +5178,21 @@ async function resyncStoredExamResults(showFeedback) {
       if (/exam|autoexamen|n1p1|baspre|iccvgd_last/i.test(k)) {
         try {
           var obj = JSON.parse(localStorage.getItem(k));
+          // Estado propio del autoexamen (iccvgd_exam_N1P1 = {passed, lastScore, attempts}).
+          // Solo se usa al tocar el botón de sincronizar, porque no está ligado a un usuario.
+          var mEx = k.match(/^iccvgd_exam_([A-Za-z0-9_\-]+)$/i);
+          if (mEx && obj && obj.passed === true) {
+            if (showFeedback) {
+              candidates.push({
+                type: "EXAM_COMPLETED",
+                lessonId: mEx[1],
+                nota: (Number(obj.lastScore) >= 70 ? Number(obj.lastScore) : 70),
+                aprobado: true,
+                intentos: obj.attempts
+              });
+            }
+            continue;
+          }
           if (obj && typeof obj === "object") {
             if (obj.nota != null || obj.score != null || obj.aprobado === true) {
               candidates.push(obj);
@@ -5250,7 +5269,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.12.02.10";
+var APP_VERSION = "2026.12.02.12";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
