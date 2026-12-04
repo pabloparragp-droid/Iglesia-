@@ -251,6 +251,27 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;color:var(--acc);fo
 .stage-modal{position:fixed;inset:0;background:var(--bg);z-index:45;display:flex;flex-direction:column;padding:14px;overflow-y:auto}
 .stage-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:10px 14px;margin-bottom:10px}
 
+.dl-hero{border-radius:20px;padding:16px 18px;margin:12px 0;color:#fff;background:linear-gradient(135deg,#1565C0,#0D47A1)}
+.dl-hero h3{margin:2px 0 4px;font-size:21px;color:#fff}
+.dl-hero p{margin:4px 0;color:#fff;opacity:.95}
+.dl-hero .btn{background:#fff;color:#0D47A1;border:0;margin-top:10px;width:100%}
+.dl-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:10px 0}
+.dl-sq{min-width:0;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:16px;padding:12px;text-align:left;min-height:110px;display:flex;flex-direction:column;gap:4px;font:inherit;cursor:pointer}
+.dl-sq .ic{font-size:28px;line-height:1}
+.dl-sq b{font-size:17px}
+.dl-sq small{color:var(--mute);font-size:14px}
+.dl-sq .dl-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl-sq.done{border-color:var(--g)}
+.dl-sq.lock{opacity:.55}
+.dl-sq.span2{grid-column:1/-1;min-height:auto}
+.dl-lvbar{width:100%;display:flex;align-items:center;gap:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:16px;padding:12px 14px;margin:8px 0;font:inherit;text-align:left;cursor:pointer}
+.dl-lvbar.open{border-color:var(--b)}
+.dl-mini{display:block;height:6px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:6px}
+.dl-mini i{display:block;height:100%}
+.syncpill{display:inline-block;border-radius:999px;padding:4px 10px;font:700 14px system-ui,sans-serif;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+.syncpill.ok{border-color:var(--g);color:var(--g)}
+.syncpill.warn{border-color:#E07B12;color:#E07B12;cursor:pointer}
+.syncpill.off{border-color:#90A4AE;color:var(--mute)}
 </style></head><body><main><header id="hdr"></header><div id="app"><p class="note">Cargando...</p></div></main><nav class="nav" id="nav" style="display:none"></nav><div id="more_box"></div><div id="modal_box"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -1058,7 +1079,7 @@ async function flushPendingSync(){
     }
   }catch(e){}
   _flushingSync=false;
-  if(done>0){try{await load()}catch(e){}}
+  if(done>0){try{await load()}catch(e){}try{draw()}catch(e){}}
   return done;
 }
 var _loadPromise=null,_lastLoadOk=0,_rtDirty=false,_pollFail=0,_pollNext=0;
@@ -4431,6 +4452,57 @@ function getAllEarnedExamMedalsAndBadges(){
   });
   return{medals:medalsList,badges:badgesList};
 }
+function markLessonOpened(id){
+  try{var k="dl_opened_"+(U?U.id:"anon");var a=lget(k,[]);if(a.indexOf(id)<0){a.push(id);lset(k,a)}}catch(e){}
+}
+function isLessonOpened(id){return lget("dl_opened_"+(U?U.id:"anon"),[]).indexOf(id)>-1}
+function examAttemptsInfo(l,lv){
+  var res={attempts:0,passed:false},t=l.level||lv||1;
+  var keys=[normalizeExamLessonKey(l.title||""),"N"+t+"P"+(l.step||0),(t===1&&l.step===0)?"BASPRE1":"",l.is_final?("N"+t+"RESGEN"):""].filter(Boolean);
+  try{
+    keys.forEach(function(k){
+      var raw=localStorage.getItem("iccvgd_exam_"+k);
+      if(!raw)return;
+      var o=JSON.parse(raw);
+      if(o&&typeof o==="object"){res.attempts=Math.max(res.attempts,Number(o.attempts)||0);if(o.passed===true)res.passed=true}
+    });
+  }catch(e){}
+  return res;
+}
+function attemptCeiling(n){return n<=1?100:(n===2?85:(n===3?75:70))}
+function lessonStateInfo(l,idx,list,lv){
+  var done=isLessonDone(l.id,lv),unlocked=done||canOpenLesson(idx,list,lv);
+  return{done:done,unlocked:unlocked,state:done?"done":(!unlocked?"lock":(isLessonOpened(l.id)?"exam":"read"))};
+}
+function titleParts(l,lv){
+  var t=String(l.title||"");
+  if(l.is_final)return{main:esc(t),sub:""};
+  if(lv===1&&l.step===0){var ix=t.indexOf(":");return ix>0?{main:esc(t.slice(0,ix)),sub:esc(t.slice(ix+1).trim())}:{main:esc(t),sub:""}}
+  return{main:"Lección "+l.step,sub:esc(t)};
+}
+function lessonShortTitle(l,lv){return titleParts(l,lv).main}
+function renderStepSquare(l,idx,ll,lvNum){
+  var info=lessonStateInfo(l,idx,ll,lvNum);
+  var ex=getExamResultForLesson(l,lvNum);
+  var medIcons={"Diamante":"💎","Oro":"🥇","Plata":"🥈","Bronce":"🥉"};
+  var med=(ex.grade&&ex.grade.medalla)?(ex.grade.medalla):"";
+  var ico=l.is_final?"🎓":({done:"✅",lock:"🔒",exam:"📝",read:"📖"}[info.state]);
+  var label={done:"Aprobada",lock:"Bloqueada",exam:"Listo para examen",read:"Por leer"}[info.state];
+  var click=info.unlocked?('S.dl_open='+l.id+';S.dl_ans={};draw()'):'toast(\'Aprueba primero el autoexamen del paso anterior\')';
+  var sub=titleParts(l,lvNum).sub;
+  return'<button class="dl-sq'+(info.state==="done"?' done':'')+(info.state==="lock"?' lock':'')+(l.is_final?' span2':'')+'" onclick="'+click+'">'+
+    '<span style="display:flex;justify-content:space-between;align-items:center"><span class="ic">'+ico+'</span>'+(med?'<span style="font-size:22px">'+(medIcons[med]||"🏅")+'</span>':'')+'</span>'+
+    '<b>'+lessonShortTitle(l,lvNum)+'</b>'+
+    (sub?'<small class="dl-t">'+sub+'</small>':'')+
+    '<small>'+label+(med&&ex.grade&&ex.grade.nota?' · '+esc(med)+' '+ex.grade.nota+'%':'')+'</small></button>';
+}
+function syncStatusPill(){
+  var pend=0;
+  try{pend=getPendingSync().filter(function(x){return U&&x.uid===U.id}).length}catch(e){}
+  if(navigator.onLine===false||S._stale)return'<span class="syncpill off">📴 Sin conexión · datos guardados</span>';
+  if(pend>0)return'<span class="syncpill warn" onclick="flushPendingSync().then(function(){draw()})">🟠 Pendiente ('+pend+') · toca para reenviar</span>';
+  return'<span class="syncpill ok">🟢 Sincronizado</span>';
+}
 function renderDiscipuladoHub(embedded){
   if(!canAccessLessonsAndExams()){
     return '<div class="card t-ambar"><h3>🔒 Acceso restringido</h3><p class="note">No tienes permiso para ver las lecciones ni responder los exámenes.</p></div>';
@@ -4447,7 +4519,7 @@ function renderDiscipuladoHub(embedded){
       cur=DL.filter(function(x){return x.id===S.dl_open})[0];
       if(cur){S.dl_lv=cur.level||1;curLv=S.dl_lv;list=levelLessons(curLv);}
     }
-    if(cur)return renderLessonReader(cur,list);
+    if(cur){markLessonOpened(cur.id);return renderLessonReader(cur,list)}
     S.dl_open=null;
   }
   var stepsOnly=list.filter(function(x){return !x.is_final});
@@ -4464,22 +4536,41 @@ function renderDiscipuladoHub(embedded){
   };
 
   var h=embedded?'<button class="btn alt no-print" style="margin:8px 0" onclick="S.dl_view=null;draw()">← Volver al Tablero de seguimiento</button>':'';
-  h+='<div class="card"><h3>📖 Discipulado · Ruta Progresiva Sincronizada</h3>';
-  h+='<p class="note">Tu avance en las lecciones y autoexámenes de los Niveles 1, 2 y 3 se sincroniza automáticamente con el <b>Tablero de Discipulado</b>'+(myPersonRec&&myPersonRec.lvl?' (Estado actual: <b>'+esc(myPersonRec.lvl)+'</b>)':'')+'.</p>';
 
-  // Selector de Niveles 1, 2 y 3
-  h+='<div class="chips" style="margin:10px 0">';
-  [1,2,3].forEach(function(lvNum){
-    var m=LV_META[lvNum];
-    var cnt=levelLessons(lvNum).length;
-    h+='<button class="chip" aria-pressed="'+(curLv===lvNum)+'" onclick="S.dl_lv='+lvNum+';S.dl_open=null;S.dl_ans={};draw()">'+m.icon+' Nivel '+lvNum+' ('+cnt+')</button>';
-  });
+  // ---- Cabecera con estado de sincronización ----
+  h+='<div class="card"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0;flex:1">📖 Discipulado</h3>'+syncStatusPill()+'</div>';
+  h+='<p class="note" style="margin:6px 0 0">'+(myPersonRec&&myPersonRec.lvl?'En el tablero: <b>'+esc(myPersonRec.lvl)+'</b>':'Aún no apareces en el tablero de discipulado.')+'</p></div>';
+
+  // ---- Tarjeta "Tu próximo paso" ----
+  var nxt=null;
+  for(var ni=0;ni<list.length;ni++){
+    if(!isLessonDone(list[ni].id,curLv)){nxt={l:list[ni],idx:ni};break}
+  }
+  h+='<div class="dl-hero no-print">';
+  if(graduated||!nxt){
+    h+='<h3>🎓 Nivel '+curLv+' completado</h3><p>¡Felicitaciones! Terminaste '+esc(LV_META[curLv].name)+'.</p>';
+    if(curLv<3)h+='<button class="btn" onclick="S.dl_lv='+(curLv+1)+';S.dl_collapsed=false;S.dl_open=null;draw()">Ir al Nivel '+(curLv+1)+' →</button>';
+  }else{
+    var nl=nxt.l,ninfo=lessonStateInfo(nl,nxt.idx,list,curLv),natt=examAttemptsInfo(nl,curLv);
+    var nTitle=lessonShortTitle(nl,curLv);
+    h+='<p style="font-size:14px;letter-spacing:.4px;text-transform:uppercase;margin:0">Tu próximo paso</p>';
+    h+='<h3>'+nTitle+'</h3>';
+    h+='<p>'+titleParts(nl,curLv).sub+'</p>';
+    if(ninfo.state==="lock"){
+      h+='<p>🔒 Bloqueada: aprueba primero el autoexamen del paso anterior.</p>';
+    }else if(natt.attempts>0&&!natt.passed){
+      h+='<p>🔁 Intento #'+(natt.attempts+1)+': el puntaje máximo será <b>'+attemptCeiling(natt.attempts+1)+'%</b>. Necesitas mínimo 70%.</p>';
+      h+='<button class="btn" onclick="S.dl_open='+nl.id+';S.dl_ans={};draw()">🔁 Reintentar evaluación (tope '+attemptCeiling(natt.attempts+1)+'%)</button>';
+    }else if(ninfo.state==="exam"){
+      h+='<p>📝 Listo para examen: presenta el autoexamen (mínimo 70%) para sincronizar tu tablero y habilitar el siguiente paso.</p>';
+      h+='<button class="btn" onclick="S.dl_open='+nl.id+';S.dl_ans={};draw()">📝 Presentar autoexamen</button>';
+    }else{
+      h+='<p>📖 Lee la lección y al final presenta el autoexamen para avanzar.</p>';
+      h+='<button class="btn" onclick="S.dl_open='+nl.id+';S.dl_ans={};draw()">▶ Continuar: '+nTitle+'</button>';
+    }
+    h+='<p style="font-size:14px;margin-top:8px">'+doneCount+' de '+stepsOnly.length+' aprobadas · '+pct+'%</p>';
+  }
   h+='</div>';
-
-  h+='<div class="pbar"><i style="width:'+pct+'%;background:'+LV_META[curLv].col+'"></i></div>';
-  h+='<small><b>'+LV_META[curLv].name+': '+doneCount+' de '+stepsOnly.length+' aprobadas ('+pct+'%)</b></small>';
-  if(graduated)h+='<div style="margin-top:8px"><span class="badge">🛡️ Escudo de la Fe · Nivel '+curLv+' Completado</span></div>';
-  else if(doneCount>0)h+='<div style="margin-top:8px"><span class="badge">🌱 Nivel '+curLv+' en progreso ('+doneCount+'/'+stepsOnly.length+')</span></div>';
 
   // Vitrina de Medallas e Insignias de Identidad obtenidas en Autoexámenes
   var earnedAll=getAllEarnedExamMedalsAndBadges();
@@ -4507,7 +4598,9 @@ function renderDiscipuladoHub(embedded){
     h+='</div>';
   }
 
-  h+='<button class="btn alt sm no-print" style="margin-top:8px" onclick="resyncStoredExamResults(true)">🔄 Sincronizar resultados de autoexamen con el tablero</button>';
+
+  h+='<div class="card" style="padding:12px 14px">';
+  h+='<button class="btn alt sm no-print" style="margin:0" onclick="resyncStoredExamResults(true)">🔄 Sincronizar resultados de autoexamen con el tablero</button>';
   if(isPastor()){
     h+='<button class="btn alt no-print" onclick="S.dl_view=\'editor\';S.dl_ed=null;draw()">✏️ Administrar / Subir Lecciones (Niveles 1, 2 y 3)</button>';
   }
@@ -4517,27 +4610,26 @@ function renderDiscipuladoHub(embedded){
     h+=renderGradCard(S.grad_name,curLv);
   }
 
-  if(!list.length){
-    h+='<div class="card"><p class="note">Aún no hay lecciones cargadas para el <b>Nivel '+curLv+'</b>.'+(isPastor()?' Toca el botón <b>Administrar / Subir Lecciones</b> para crear la Lección 1 del Nivel '+curLv+'.':' El pastor las habilitará próximamente.')+'</p></div>';
-    return h;
-  }
-
-  var stepsHtml=list.map(function(l,idx){
-    var unlocked=canOpenLesson(idx,list,curLv);
-    var done=isLessonDone(l.id,curLv);
-    var exRes=getExamResultForLesson(l,curLv);
-    var medTag=(exRes.grade&&exRes.grade.medalla)?(" · "+exRes.grade.medalla+" ("+exRes.grade.nota+"%)"):"";
-    var stText=done?("Autoexamen aprobado ✓"+medTag+" · Sincronizado en tablero"):(unlocked?"Habilitada · Ver y presentar autoexamen":"Bloqueada · Presenta el autoexamen anterior");
-    var icon=l.is_final?"🎓":(done?"✅":(unlocked?"📖":"🔒"));
-    var bg=l.is_final?"#D6336C":(done?"#2F9E5B":(unlocked?LV_META[curLv].col:"#90A4AE"));
-    var itemTitle=l.is_final?esc(l.title):((curLv===1&&l.step===0)?esc(l.title):"Lección "+l.step+": "+esc(l.title));
-    return'<div class="card no-print"><button class="row" style="border:0;background:none;padding:0;opacity:'+(unlocked?1:.55)+'" onclick="'+(unlocked?'S.dl_open='+l.id+';S.dl_ans={};draw()':'toast(\'Debes presentar y aprobar el autoexamen anterior para ver esta lección\')')+'">'+
-      '<span class="av" style="background:'+bg+'">'+icon+'</span>'+
-      '<span class="grow"><b>'+itemTitle+'</b><small>'+stText+'</small></span>'+
-      '<span class="pill" style="background:'+bg+'">'+(l.is_final?"Final":(done?"Aprobada":(unlocked?"Abrir":"Bloqueada")))+'</span>'+
-      '</button></div>';
-  }).join("");
-  h+=foldBtn("dl_list_lv"+curLv,"📚","Lecciones de "+LV_META[curLv].name,list.length,LV_META[curLv].col,stepsHtml,true);
+  // ---- Niveles en acordeón: solo el nivel activo abierto ----
+  [1,2,3].forEach(function(lvNum){
+    var ll=levelLessons(lvNum);
+    var so=ll.filter(function(x){return !x.is_final});
+    var dc=so.filter(function(x){return isLessonDone(x.id,lvNum)}).length;
+    var pc=so.length?Math.round(dc/so.length*100):0;
+    var isOpen=(lvNum===curLv&&!S.dl_collapsed);
+    var meta=LV_META[lvNum];
+    h+='<button class="dl-lvbar no-print'+(isOpen?' open':'')+'" aria-expanded="'+isOpen+'" onclick="'+(lvNum===curLv?'S.dl_collapsed=!S.dl_collapsed':'S.dl_lv='+lvNum+';S.dl_collapsed=false')+';S.dl_open=null;S.dl_ans={};draw()">'+
+      '<span style="font-size:24px">'+meta.icon+'</span>'+
+      '<span style="flex:1"><b>'+esc(meta.name)+'</b><br><small style="color:var(--mute)">'+(so.length?(dc+'/'+so.length+' completadas · '+pc+'%'):'Sin lecciones aún')+'</small>'+
+      '<span class="dl-mini"><i style="width:'+pc+'%;background:'+meta.col+'"></i></span></span>'+
+      '<span style="font-size:18px">'+(isOpen?'▲':'▼')+'</span></button>';
+    if(!isOpen)return;
+    if(!ll.length){
+      h+='<div class="card"><p class="note">Aún no hay lecciones cargadas para el <b>Nivel '+lvNum+'</b>.'+(isPastor()?' Toca <b>Administrar / Subir Lecciones</b> para crearlas.':' El pastor las habilitará próximamente.')+'</p></div>';
+      return;
+    }
+    h+='<div class="dl-grid no-print">'+ll.map(function(l,idx){return renderStepSquare(l,idx,ll,lvNum)}).join("")+'</div>';
+  });
   return h;
 }
 
@@ -5287,7 +5379,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.12.02.13";
+var APP_VERSION = "2026.12.02.14";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
