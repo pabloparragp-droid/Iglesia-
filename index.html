@@ -5183,12 +5183,30 @@ async function resyncStoredExamResults(showFeedback) {
           var mEx = k.match(/^iccvgd_exam_([A-Za-z0-9_\-]+)$/i);
           if (mEx && obj && obj.passed === true) {
             if (showFeedback) {
+              // Insignia específica: el examen guarda en iccvgd_identity_badges_v1 en cuál de las
+              // 4 dimensiones (Libro Abierto, Escudo, Fuego, Corona) quedó cada lección y en qué nivel.
+              var dimNames = { libro_abierto: "Libro Abierto", escudo: "Escudo", fuego: "Fuego", corona: "Corona" };
+              var bName, bLv = 1;
+              try {
+                var idb = JSON.parse(localStorage.getItem("iccvgd_identity_badges_v1") || "null");
+                if (idb) {
+                  Object.keys(dimNames).forEach(function(dk) {
+                    var arrB = idb[dk];
+                    if (Array.isArray(arrB)) {
+                      var ixB = arrB.indexOf(mEx[1]);
+                      if (ixB >= 0) { bName = dimNames[dk]; bLv = Math.min(4, ixB + 1); }
+                    }
+                  });
+                }
+              } catch (eB) {}
               candidates.push({
                 type: "EXAM_COMPLETED",
                 lessonId: mEx[1],
                 nota: (Number(obj.lastScore) >= 70 ? Number(obj.lastScore) : 70),
                 aprobado: true,
-                intentos: obj.attempts
+                intentos: obj.attempts,
+                insigniaIdentidad: bName,
+                nivelIdentidad: bLv
               });
             }
             continue;
@@ -5269,7 +5287,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.12.02.12";
+var APP_VERSION = "2026.12.02.13";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
