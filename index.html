@@ -1014,15 +1014,29 @@ function queueProgress(it){
 function removePending(it){lset("pending_board_sync",getPendingSync().filter(function(x){return !sameProgress(x,it)}))}
 function isSyncMarked(uid,k){var m=lget("synced_exams",{});return !!m[uid+"|v2|"+k]}
 function markSynced(uid,k){var m=lget("synced_exams",{});m[uid+"|v2|"+k]=1;lset("synced_exams",m)}
+async function saveLevelProgress(it){
+  var lv=it.level,st=+it.step||0;
+  var q=await SB.from("disciple_progress").select("id,completed_steps,final_exam_passed").eq("user_id",U.id).eq("level",lv).limit(1);
+  if(q&&q.error)return q.error;
+  var row=q&&q.data&&q.data[0];
+  var steps=(row&&Array.isArray(row.completed_steps))?row.completed_steps.map(Number):[];
+  if(st>0&&steps.indexOf(st)<0)steps.push(st);
+  steps.sort(function(a,b){return a-b});
+  var payload={completed_steps:steps,final_exam_passed:!!(row&&row.final_exam_passed)||!!it.isFinal,updated_at:new Date().toISOString()};
+  var r=(row&&row.id)
+    ?await SB.from("disciple_progress").update(payload).eq("id",row.id)
+    :await SB.from("disciple_progress").insert(Object.assign({user_id:U.id,level:lv},payload));
+  return (r&&r.error)?r.error:null;
+}
 async function pushProgressToDb(it){
   if(!SB||!U||it.uid!==U.id)return false;
   try{
-    if(it.lessonId>0){
-      var r1=await SB.from("disciple_progress").upsert({
-        user_id:U.id,lesson_id:it.lessonId,level:it.level,step:it.step,
-        is_final:!!it.isFinal,score:it.score,badge:it.badge
-      },{onConflict:"user_id,lesson_id"});
-      if(r1&&r1.error)return false;
+    var pe=await saveLevelProgress(it);
+    if(pe){
+      // Si la tabla de progreso falla por esquema o permisos, no se bloquea el tablero;
+      // solo se reintenta cuando el error es de conexión o de servidor ocupado.
+      try{console.warn("disciple_progress:",pe.message||pe)}catch(e){}
+      if(isBusyErr(pe))return false;
     }
     var okBoard=await syncPersonBoardFromLesson(it.level,it.nextStep,!!it.isFinal,it.badge);
     return okBoard!==false;
@@ -4192,6 +4206,11 @@ function n1Lessons(){
 function isLessonDone(id,lv){
   var targetLv=parseInt(lv,10)||(S.dl_lv||1);
   if(DP.some(function(p){return p.lesson_id===id}))return true;
+  var lessonObj=levelLessons(targetLv).filter(function(l){return l.id===id})[0];
+  if(lessonObj){
+    if(DP.some(function(p){return p.level===targetLv&&Array.isArray(p.completed_steps)&&p.completed_steps.map(Number).indexOf(+lessonObj.step)>-1}))return true;
+    if(lessonObj.is_final&&DP.some(function(p){return p.level===targetLv&&p.final_exam_passed===true}))return true;
+  }
   var localDone=lget("dl_done_"+(U?U.id:"anon"),[]);
   if(localDone.indexOf(id)>-1)return true;
   // Sincronización desde Tablero -> Lecciones para Niveles 1, 2 y 3
@@ -5231,7 +5250,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.12.02.8";
+var APP_VERSION = "2026.12.02.10";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
