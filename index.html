@@ -272,6 +272,9 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;color:var(--acc);fo
 .syncpill.ok{border-color:var(--g);color:var(--g)}
 .syncpill.warn{border-color:#E07B12;color:#E07B12;cursor:pointer}
 .syncpill.off{border-color:#90A4AE;color:var(--mute)}
+.id-pills{display:flex;gap:8px;overflow-x:auto;padding:8px 0 6px;-webkit-overflow-scrolling:touch}
+.id-pill{flex:none;border:2px solid var(--b);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 14px;font:600 16px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.id-pill.off{opacity:.55;border-style:dashed}
 </style></head><body><main><header id="hdr"></header><div id="app"><p class="note">Cargando...</p></div></main><nav class="nav" id="nav" style="display:none"></nav><div id="more_box"></div><div id="modal_box"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -627,7 +630,8 @@ function startTeamActivityWatcher(){
     try{
       var prevNotifs=JSON.stringify(S.mod_notifs||{});
       var wasStale=!!S._stale;
-      var okLoad=await load();
+      var lightOnly=(!_rtDirty)&&S.tab==="tabl"&&(Date.now()-_lastFullLoad<600000);
+      var okLoad=lightOnly?await loadDiscipleshipLight():await load();
       if(okLoad===false){
         _pollFail++;
         _pollNext=Date.now()+Math.min(300000,60000*Math.pow(2,_pollFail-1));
@@ -1033,17 +1037,26 @@ function queueProgress(it){
   lset("pending_board_sync",l.slice(-30));
 }
 function removePending(it){lset("pending_board_sync",getPendingSync().filter(function(x){return !sameProgress(x,it)}))}
-function isSyncMarked(uid,k){var m=lget("synced_exams",{});return !!m[uid+"|v2|"+k]}
-function markSynced(uid,k){var m=lget("synced_exams",{});m[uid+"|v2|"+k]=1;lset("synced_exams",m)}
+function isSyncMarked(uid,k){var m=lget("synced_exams",{});return !!m[uid+"|v3|"+k]}
+function markSynced(uid,k){var m=lget("synced_exams",{});m[uid+"|v3|"+k]=1;lset("synced_exams",m)}
 async function saveLevelProgress(it){
   var lv=it.level,st=Number(it.step);
-  var q=await SB.from("disciple_progress").select("id,completed_steps,final_exam_passed").eq("user_id",U.id).eq("level",lv).limit(1);
+  var q=await SB.from("disciple_progress").select("id,completed_steps,final_exam_passed,badges").eq("user_id",U.id).eq("level",lv).limit(1);
   if(q&&q.error)return q.error;
   var row=q&&q.data&&q.data[0];
   var steps=(row&&Array.isArray(row.completed_steps))?row.completed_steps.map(Number):[];
   if(isFinite(st)&&st>=0&&steps.indexOf(st)<0)steps.push(st);
   steps.sort(function(a,b){return a-b});
   var payload={completed_steps:steps,final_exam_passed:!!(row&&row.final_exam_passed)||!!it.isFinal,updated_at:new Date().toISOString()};
+  var bd=it.badgeData;
+  if(bd&&bd.key){
+    // Solo se escribe si badges está vacío o ya es un objeto; si trae una lista con datos, no se toca.
+    var curB=row?row.badges:null,objB=null;
+    if(curB===null||curB===undefined)objB={};
+    else if(Array.isArray(curB))objB=curB.length===0?{}:null;
+    else if(typeof curB==="object")objB=Object.assign({},curB);
+    if(objB){objB[bd.key]=bd;payload.badges=objB}
+  }
   var r=(row&&row.id)
     ?await SB.from("disciple_progress").update(payload).eq("id",row.id)
     :await SB.from("disciple_progress").insert(Object.assign({user_id:U.id,level:lv},payload));
@@ -1079,18 +1092,78 @@ async function flushPendingSync(){
     }
   }catch(e){}
   _flushingSync=false;
-  if(done>0){try{await load()}catch(e){}try{draw()}catch(e){}}
+  if(done>0){try{await reloadDiscipleship()}catch(e){}try{draw()}catch(e){}}
   return done;
 }
-var _loadPromise=null,_lastLoadOk=0,_rtDirty=false,_pollFail=0,_pollNext=0;
+function hydrateBadgesFromDP(){
+  try{
+    if(!Array.isArray(DP)||!DP.length)return;
+    var badges=getExamBadgesStore(),grades=getExamGradesStore(),hist=lget("exam_hist",{}),changed=false;
+    DP.forEach(function(row){
+      var b=row&&row.badges;
+      if(!b||typeof b!=="object"||Array.isArray(b))return;
+      Object.keys(b).forEach(function(k){
+        var v=b[k];
+        if(!v||typeof v!=="object")return;
+        if(v.i&&!badges[k]){badges[k]={lessonId:k,normKey:k,level:row.level,insignia:v.i,nivel:v.n||1,estrella:!!v.e,nota:v.nota,updatedAt:v.t};changed=true}
+        if(v.m&&!grades[k]){grades[k]={lessonId:k,normKey:k,level:row.level,nota:v.nota,aprobado:true,medalla:v.m,intentos:v.at||1,stats:v.st||null,updatedAt:v.t};changed=true}
+        if(Array.isArray(v.h)&&v.h.length&&!hist[k]){hist[k]=v.h.map(function(nt,ix){return{n:ix+1,nota:nt,ok:nt>=70}});changed=true}
+      });
+    });
+    if(changed){lset("exam_badges",badges);lset("exam_grades",grades);lset("exam_hist",hist)}
+  }catch(e){}
+}
+var _loadPromise=null,_lastLoadOk=0,_lastFullLoad=0,_rtDirty=false,_pollFail=0,_pollNext=0;
 function load(){
   if(_loadPromise)return _loadPromise;
   _loadPromise=_loadImpl().then(function(ok){
-    if(ok)_lastLoadOk=Date.now();
+    if(ok){_lastLoadOk=Date.now();_lastFullLoad=Date.now()}
     _loadPromise=null;
     return ok;
   },function(e){_loadPromise=null;throw e});
   return _loadPromise;
+}
+async function _lightImpl(){
+  try{
+    var R=await runBatched([
+      SB.from("people_all").select("*").order("name"),
+      SB.from("disciple_lessons").select("*").order("level",{ascending:true}).order("is_final",{ascending:true}).order("step",{ascending:true}),
+      SB.from("disciple_progress").select("*").eq("user_id",U.id)
+    ],3);
+    if(R[0].error)throw R[0].error;
+    var old={};(P||[]).forEach(function(p){old[p.id]=p});
+    var localBdays=lget("member_birthdays",{});
+    P=(R[0].data||[]).map(function(p){
+      var o=old[p.id];
+      if(o){
+        if(o.tel!==undefined)p.tel=o.tel;
+        if(o.note!==undefined)p.note=o.note;
+        if(o.birthday&&!p.birthday)p.birthday=o.birthday;
+        if(o.birth_date&&!p.birth_date)p.birth_date=o.birth_date;
+      }
+      if(localBdays[p.id]){p.birthday=localBdays[p.id];p.birth_date=localBdays[p.id]}
+      return p;
+    });
+    if(R[1]&&!R[1].error)DL=R[1].data||[];
+    if(R[2]&&!R[2].error){DP=R[2].data||[];hydrateBadgesFromDP()}
+    _lastLoadOk=Date.now();
+    hideOfflineBar();
+    return true;
+  }catch(e){
+    if(appIsUp()&&isBusyErr(e))showOfflineBar();
+    return false;
+  }
+}
+var _lightPromise=null;
+function loadDiscipleshipLight(){
+  if(_loadPromise)return _loadPromise;
+  if(_lightPromise)return _lightPromise;
+  _lightPromise=_lightImpl().then(function(ok){_lightPromise=null;return ok},function(){_lightPromise=null;return false});
+  return _lightPromise;
+}
+async function reloadDiscipleship(){
+  try{if(await loadDiscipleshipLight())return true}catch(e){}
+  try{return await load()}catch(e){return false}
 }
 async function _loadImpl(){
   try{
@@ -1143,7 +1216,7 @@ async function _loadImpl(){
     }
     MR=R[11].data||[];RP=R[12].data||[];
     if(canEditFinanzas()){IC=R[13].data||[];EC=R[14].data||[];FN=R[15].data||[]}
-    DL=(R[16]&&!R[16].error)?(R[16].data||[]):[];DP=(R[17]&&!R[17].error)?(R[17].data||[]):[];AG=(R[18]&&!R[18].error)?(R[18].data||[]):[];var dzMap=lget("general_diezmadores",{});AG.forEach(function(g){var k=(g.event_date||"")+"|"+(g.event||"Culto dominical");if(g.diezmadores==null&&dzMap[k]!=null)g.diezmadores=dzMap[k]});AGM=(R[19]&&!R[19].error)?(R[19].data||[]):[];
+    DL=(R[16]&&!R[16].error)?(R[16].data||[]):[];DP=(R[17]&&!R[17].error)?(R[17].data||[]):[];hydrateBadgesFromDP();AG=(R[18]&&!R[18].error)?(R[18].data||[]):[];var dzMap=lget("general_diezmadores",{});AG.forEach(function(g){var k=(g.event_date||"")+"|"+(g.event||"Culto dominical");if(g.diezmadores==null&&dzMap[k]!=null)g.diezmadores=dzMap[k]});AGM=(R[19]&&!R[19].error)?(R[19].data||[]):[];
     if(R[20]&&!R[20].error){S.worship_prog=(R[20].data||[]).map(normalizeWorshipProgRow);lset("worship_prog",S.worship_prog)}
     if(R[21]&&!R[21].error){S.worship_songs=(R[21].data||[]).map(normalizeWorshipSongRow);lset("worship_songs",S.worship_songs)}
     if(R[22]&&!R[22].error){S.worship_inv=(R[22].data||[]).map(normalizeWorshipInvRow);lset("worship_inv",S.worship_inv)}
@@ -4408,7 +4481,7 @@ async function markLessonComplete(lessonId,scorePct){
   var synced=true;
   if(SB&&U){
     synced=await pushProgressToDb(item);
-    if(synced){await load()}else{queueProgress(item)}
+    if(synced){await reloadDiscipleship()}else{queueProgress(item)}
   }
   S.dl_ans={};
   var warnTxt=" ⚠️ Se guardó en tu celular y el tablero se actualizará solo en cuanto el servidor responda.";
@@ -4503,6 +4576,153 @@ function syncStatusPill(){
   if(pend>0)return'<span class="syncpill warn" onclick="flushPendingSync().then(function(){draw()})">🟠 Pendiente ('+pend+') · toca para reenviar</span>';
   return'<span class="syncpill ok">🟢 Sincronizado</span>';
 }
+var ID_DIMS={
+  "Libro Abierto":{e:"📖",c:"#1565C0",k:"libro_abierto"},
+  "Escudo":{e:"🛡️",c:"#5E35B1",k:"escudo"},
+  "Fuego":{e:"🔥",c:"#EF6C00",k:"fuego"},
+  "Corona":{e:"👑",c:"#AD1457",k:"corona"}
+};
+function identitySummary(){
+  var badges=getExamBadgesStore(),out={},seen={};
+  Object.keys(ID_DIMS).forEach(function(n){out[n]={meta:ID_DIMS[n],lessons:[],nivel:0,star:false}});
+  Object.keys(badges).forEach(function(k){
+    var b=badges[k];
+    if(!b||!b.normKey||seen[b.normKey])return;
+    seen[b.normKey]=1;
+    var d=out[b.insignia];
+    if(!d)return;
+    d.lessons.push(b);
+    d.nivel=Math.max(d.nivel,Math.min(4,b.nivel||1));
+    if(b.estrella)d.star=true;
+  });
+  return out;
+}
+function examKeyOrder(k){
+  var m=String(k).match(/^N(\d+)P(\d+)$/);if(m)return[+m[1],+m[2]];
+  if(/^BASPRE/.test(k))return[1,0];
+  m=String(k).match(/^N(\d+)RESGEN$/);if(m)return[+m[1],99];
+  return[9,99];
+}
+function examKeyShort(k){
+  var m=String(k).match(/^N(\d+)P(\d+)$/);if(m)return"L"+m[2];
+  if(/^BASPRE/.test(k))return"BP";
+  if(/RESGEN$/.test(k))return"Fin";
+  return String(k).slice(0,3);
+}
+function examGradeRows(){
+  var grades=getExamGradesStore(),seen={},rows=[];
+  Object.keys(grades).forEach(function(k){
+    var g=grades[k];
+    if(!g||!g.normKey||seen[g.normKey])return;
+    seen[g.normKey]=1;rows.push(g);
+  });
+  rows.sort(function(a,b){var x=examKeyOrder(a.normKey),y=examKeyOrder(b.normKey);return x[0]-y[0]||x[1]-y[1]});
+  return rows;
+}
+function dimAverages(rows){
+  var out={};
+  Object.keys(ID_DIMS).forEach(function(n){
+    var k=ID_DIMS[n].k,vals=[];
+    rows.forEach(function(g){if(g.stats&&typeof g.stats[k]==="number")vals.push(g.stats[k])});
+    out[n]=vals.length?Math.round(vals.reduce(function(a,b){return a+b},0)/vals.length):null;
+  });
+  return out;
+}
+function renderExamStats(rows){
+  if(!rows.length)return"";
+  var W=300,H=120,L=26,B=18,T=8,plot=H-B-T,n=rows.length,slot=(W-L-6)/n,bw=Math.min(28,slot*0.62);
+  var svg='<svg viewBox="0 0 '+W+' '+H+'" width="100%" role="img" aria-label="Notas por lección" style="max-width:420px">';
+  [0,50,100].forEach(function(v){
+    var y=T+plot-(v/100)*plot;
+    svg+='<line x1="'+L+'" x2="'+(W-4)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)" stroke-width="1"/><text x="2" y="'+(y+4)+'" font-size="10" fill="var(--mute)">'+v+'</text>';
+  });
+  var pts=[],sum=0;
+  rows.forEach(function(g,i){
+    var nota=Math.max(0,Math.min(100,Number(g.nota)||0)),h=(nota/100)*plot,x=L+i*slot+(slot-bw)/2,y=T+plot-h;
+    sum+=nota;var avg=sum/(i+1);
+    pts.push((x+bw/2).toFixed(1)+','+(T+plot-(avg/100)*plot).toFixed(1));
+    svg+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+h.toFixed(1)+'" rx="4" fill="'+(nota>=85?'var(--g)':'var(--b)')+'"/>';
+    svg+='<text x="'+(x+bw/2).toFixed(1)+'" y="'+(H-5)+'" font-size="10" text-anchor="middle" fill="var(--mute)">'+esc(examKeyShort(g.normKey))+'</text>';
+  });
+  svg+='<polyline points="'+pts.join(' ')+'" fill="none" stroke="var(--o)" stroke-width="2.5"/>';
+  pts.forEach(function(pt){var c=pt.split(',');svg+='<circle cx="'+c[0]+'" cy="'+c[1]+'" r="3" fill="var(--o)"/>'});
+  svg+='</svg>';
+  var avgAll=Math.round(sum/n),da=dimAverages(rows);
+  var h='<details style="margin-top:10px"><summary style="font-weight:700;cursor:pointer">📊 Estadísticas de tus autoexámenes</summary>';
+  h+='<p class="note" style="margin:8px 0 2px">Nota por lección <span style="color:var(--b)">■</span> y promedio acumulado <span style="color:var(--o)">━</span> · Promedio general: <b>'+avgAll+'%</b></p>'+svg;
+  var hasDims=Object.keys(da).some(function(k){return da[k]!==null});
+  if(hasDims){
+    h+='<p class="note" style="margin:10px 0 4px"><b>Promedio por dimensión</b></p>';
+    Object.keys(da).forEach(function(nm){
+      if(da[nm]===null)return;
+      h+='<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="width:118px;font-size:15px">'+ID_DIMS[nm].e+' '+esc(nm)+'</span><span class="dl-mini" style="flex:1;margin:0"><i style="width:'+da[nm]+'%;background:'+ID_DIMS[nm].c+'"></i></span><b style="width:42px;text-align:right;font-size:15px">'+da[nm]+'%</b></div>';
+    });
+  }
+  return h+'</details>';
+}
+function renderIdentityShowcase(myPersonRec){
+  var sum=identitySummary(),rows=examGradeRows();
+  var earnedAll=getAllEarnedExamMedalsAndBadges();
+  var assigned=myPersonRec?getDiscipleBadges(myPersonRec.id):[];
+  var total=0;Object.keys(sum).forEach(function(n){total+=sum[n].lessons.length});
+  if(!total&&!rows.length&&!assigned.length&&!earnedAll.medals.length)return"";
+  var medIcons={"Diamante":"💎","Oro":"🥇","Plata":"🥈","Bronce":"🥉"};
+  var h='<div class="card" style="padding:12px 14px"><b style="font-size:17px">🏆 Tus insignias de identidad</b>';
+  h+='<div class="id-pills no-print">'+Object.keys(sum).map(function(n){
+    var d=sum[n];
+    return'<button class="id-pill'+(d.nivel?'':' off')+'" onclick="S.id_modal=\''+n+'\';draw()">'+d.meta.e+' '+esc(n)+' <b>'+(d.nivel?('Nv.'+d.nivel):'—')+'</b>'+(d.star?' ⭐':'')+'</button>';
+  }).join("")+'</div>';
+  if(earnedAll.medals.length){
+    h+='<div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px">'+earnedAll.medals.map(function(m){
+      return'<span class="pill" style="background:#8A5A2B" title="'+esc(m.medalla)+'">'+(medIcons[m.medalla]||"🏅")+' '+esc(examKeyShort(m.normKey))+' '+m.nota+'%</span>';
+    }).join("")+'</div>';
+  }
+  if(assigned.length){
+    h+='<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">'+assigned.map(function(bg){return'<span class="badge-chip">'+esc(bg)+'</span>'}).join("")+'</div>';
+  }
+  h+=renderExamStats(rows);
+  return h+'</div>';
+}
+function renderIdentityModal(){
+  var name=S.id_modal,d=identitySummary()[name];
+  if(!d)return"";
+  var rows=examGradeRows(),da=dimAverages(rows),hist=lget("exam_hist",{});
+  var medIcons={"Diamante":"💎","Oro":"🥇","Plata":"🥈","Bronce":"🥉"};
+  var dots="";for(var i=1;i<=4;i++)dots+='<span style="font-size:24px;opacity:'+(i<=d.nivel?1:.25)+'">'+d.meta.e+'</span>';
+  var h='<div class="modal-bg" onclick="if(event.target===this){S.id_modal=null;draw()}"><div class="modal-box">';
+  h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">'+d.meta.e+' '+esc(name)+'</h3><button class="chip" onclick="S.id_modal=null;draw()">✕ Cerrar</button></div>';
+  h+='<p style="margin:8px 0 0">'+dots+'</p><p class="note" style="margin:4px 0 0">'+(d.nivel?('Nivel '+d.nivel+' de 4'+(d.star?' · ⭐ con estrella':'')):'Aún no has obtenido esta insignia.')+'</p>';
+  if(d.lessons.length){
+    h+='<p style="margin:12px 0 4px"><b>Lecciones donde la obtuviste</b></p>';
+    d.lessons.sort(function(a,b){var x=examKeyOrder(a.normKey),y=examKeyOrder(b.normKey);return x[0]-y[0]||x[1]-y[1]}).forEach(function(b){
+      var g=rows.filter(function(r){return r.normKey===b.normKey})[0];
+      h+='<div class="row" style="padding:6px 0"><span class="grow"><b>'+esc(b.normKey)+'</b></span><span>'+(g&&g.medalla?(medIcons[g.medalla]||"🏅")+' ':'')+(b.nota!=null?b.nota+'%':'')+'</span></div>';
+    });
+  }
+  var best=null,worst=null;
+  Object.keys(da).forEach(function(nm){
+    if(da[nm]===null)return;
+    if(best===null||da[nm]>da[best])best=nm;
+    if(worst===null||da[nm]<da[worst])worst=nm;
+  });
+  if(best!==null){
+    h+='<p style="margin:12px 0 4px"><b>Tus dimensiones (promedio de tus autoexámenes)</b></p>';
+    Object.keys(da).forEach(function(nm){
+      if(da[nm]===null)return;
+      h+='<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="width:118px;font-size:15px">'+ID_DIMS[nm].e+' '+esc(nm)+'</span><span class="dl-mini" style="flex:1;margin:0"><i style="width:'+da[nm]+'%;background:'+ID_DIMS[nm].c+'"></i></span><b style="width:42px;text-align:right;font-size:15px">'+da[nm]+'%</b></div>';
+    });
+    if(best!==worst)h+='<p class="note" style="margin:8px 0 0">💪 Fortaleza: <b>'+esc(best)+'</b> ('+da[best]+'%) · 🌱 A reforzar: <b>'+esc(worst)+'</b> ('+da[worst]+'%)</p>';
+  }
+  var hk=Object.keys(hist).sort(function(a,b){var x=examKeyOrder(a),y=examKeyOrder(b);return x[0]-y[0]||x[1]-y[1]}).filter(function(k){return hist[k]&&hist[k].length>1});
+  if(hk.length){
+    h+='<p style="margin:12px 0 4px"><b>Comparativa de intentos</b></p>';
+    hk.forEach(function(k){
+      h+='<div style="margin:3px 0;font-size:16px"><b>'+esc(k)+'</b>: '+hist[k].map(function(a){return a.nota+'%'+(a.ok?' ✓':' ✗')}).join(' → ')+'</div>';
+    });
+  }
+  h+='<button class="btn" style="margin-top:12px" onclick="S.id_modal=null;draw()">Cerrar</button></div></div>';
+  return h;
+}
 function renderDiscipuladoHub(embedded){
   if(!canAccessLessonsAndExams()){
     return '<div class="card t-ambar"><h3>🔒 Acceso restringido</h3><p class="note">No tienes permiso para ver las lecciones ni responder los exámenes.</p></div>';
@@ -4572,32 +4792,7 @@ function renderDiscipuladoHub(embedded){
   }
   h+='</div>';
 
-  // Vitrina de Medallas e Insignias de Identidad obtenidas en Autoexámenes
-  var earnedAll=getAllEarnedExamMedalsAndBadges();
-  var myAssignedBadges=myPersonRec?getDiscipleBadges(myPersonRec.id):[];
-  if(earnedAll.medals.length||earnedAll.badges.length||myAssignedBadges.length){
-    var medIcons={"Diamante":"💎","Oro":"🥇","Plata":"🥈","Bronce":"🥉"};
-    h+='<div style="margin-top:10px;padding:12px;border-radius:14px;background:var(--bg);border:1.5px solid #D4AF37">';
-    h+='<b style="font-size:15px">🏆 Tus Medallas e Insignias de Identidad</b>';
-    if(earnedAll.medals.length){
-      h+='<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">'+earnedAll.medals.map(function(m){
-        var ico=medIcons[m.medalla]||"🏅";
-        return'<span class="pill" style="background:#8A5A2B">'+ico+' '+esc(m.medalla)+' ('+m.nota+'% · '+esc(m.normKey)+')</span>';
-      }).join("")+'</div>';
-    }
-    if(earnedAll.badges.length){
-      h+='<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">'+earnedAll.badges.map(function(b){
-        return'<span class="badge-chip">'+(b.estrella?'⭐ ':'🏅 ')+esc(b.insignia)+' · Nv.'+(b.nivel||1)+'</span>';
-      }).join("")+'</div>';
-    }
-    if(myAssignedBadges.length){
-      h+='<div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:6px">'+myAssignedBadges.map(function(bg){
-        return'<span class="badge-chip">'+esc(bg)+'</span>';
-      }).join("")+'</div>';
-    }
-    h+='</div>';
-  }
-
+  h+=renderIdentityShowcase(myPersonRec);
 
   h+='<div class="card" style="padding:12px 14px">';
   h+='<button class="btn alt sm no-print" style="margin:0" onclick="resyncStoredExamResults(true)">🔄 Sincronizar resultados de autoexamen con el tablero</button>';
@@ -5036,7 +5231,7 @@ function draw(){
   var T=[["ini","🏠","Inicio"],["reg","👥","Registro"],["asis","✅","Asistencia"],["alabanza","🎸","Alabanza"],["retiro","⛺","Retiro"],["panel","📊","Panel"],["cel","🏘️","Células"],["tabl","🗂️","Tablero"],["inf","📄","Informe"],["rend","📝","Rendición"],["com","🙌","Comunidad"],["retos","🧩","Retos"],["fin","💰","Finanzas"],["equipo","⚙️","Equipo"]];
   $("nav").style.display=ME?"flex":"none";
   $("more_box").innerHTML="";
-  $("modal_box").innerHTML=S.sync_modal?renderIglesiaSyncModal():(S.first_welcome_modal?renderFirstTimeWelcomeModal():(S.stage_modal?renderStageReaderModal():(S.img_modal?renderImagePreviewModal():(S.dev_modal?renderDevotionalModal():(S.tr_modal?renderTransversalesModal():"")))));
+  $("modal_box").innerHTML=S.sync_modal?renderIglesiaSyncModal():(S.first_welcome_modal?renderFirstTimeWelcomeModal():(S.stage_modal?renderStageReaderModal():(S.img_modal?renderImagePreviewModal():(S.dev_modal?renderDevotionalModal():(S.tr_modal?renderTransversalesModal():(S.id_modal?renderIdentityModal():""))))));
   if(S.rec||(S.pw&&ME)){$("nav").style.display="none";$("app").innerHTML=pwform();return}
   if(!ME){$("app").innerHTML=authv();return}
   if(ME.role==="pendiente"&&myRoles().length===1&&myRoles()[0]==="pendiente"){$("nav").style.display="none";$("app").innerHTML='<div class="card"><h3>⏳ Tu cuenta espera aprobación</h3><p>El pastor debe asignarte un rol para que puedas ver la información de la iglesia. Cuando lo haga, toca Salir y vuelve a entrar.</p></div>';return}
@@ -5132,6 +5327,25 @@ function getUnlockedLessonsStore() {
   return lget("unlocked_lessons", {});
 }
 
+function recordExamAttempt(payload){
+  try{
+    if(!payload||typeof payload!=="object")return;
+    var raw=payload.lessonId||payload.lesson_id||payload.id;
+    if(!raw)return;
+    var key=normalizeExamLessonKey(raw)||String(raw);
+    var nota=Number(payload.nota!=null?payload.nota:payload.score);
+    if(!isFinite(nota))return;
+    var h=lget("exam_hist",{});
+    var arr=Array.isArray(h[key])?h[key]:[];
+    var n=Number(payload.intentos)||(arr.length+1);
+    if(!arr.some(function(x){return x.n===n})){
+      arr.push({n:n,nota:nota,ok:payload.aprobado===true||(payload.aprobado===undefined&&nota>=70),t:new Date().toISOString()});
+    }
+    arr.sort(function(a,b){return a.n-b.n});
+    h[key]=arr.slice(-8);
+    lset("exam_hist",h);
+  }catch(e){}
+}
 async function persistExamApproval(payload, opts) {
   opts = opts || {};
   if (!payload || typeof payload !== "object") return false;
@@ -5147,6 +5361,7 @@ async function persistExamApproval(payload, opts) {
   var nextStep = payload.nextStep != null ? parseInt(payload.nextStep, 10) : cfg.nextStep;
   var isFinalExam = !!(payload.isFinal || payload.esIntegrador || cfg.isFinal);
   var userScope = (U && U.id) ? U.id : "local";
+  recordExamAttempt(payload);
 
   // 1. Guardar nota y medalla en localStorage (y respaldo por usuario)
   var medallaCalc = payload.medalla || (nota >= 95 ? "Diamante" : (nota >= 85 ? "Oro" : (nota >= 75 ? "Plata" : "Bronce")));
@@ -5158,8 +5373,8 @@ async function persistExamApproval(payload, opts) {
     nota: nota,
     aprobado: true,
     medalla: medallaCalc,
-    intentos: payload.intentos || 1,
-    stats: payload.stats || null,
+    intentos: payload.intentos || (getExamGradesStore()[normKey] && getExamGradesStore()[normKey].intentos) || 1,
+    stats: payload.stats || (getExamGradesStore()[normKey] && getExamGradesStore()[normKey].stats) || null,
     updatedAt: new Date().toISOString()
   };
   var grades = getExamGradesStore();
@@ -5169,9 +5384,10 @@ async function persistExamApproval(payload, opts) {
   lset("exam_grades_" + userScope + "_" + normKey, gradeEntry);
 
   // 2. Registrar insignia de identidad (con nivel y estrella si aplica)
-  var badgeBase = payload.insigniaIdentidad || payload.badge || cfg.badgeFallback;
-  var badgeLevel = payload.nivelIdentidad || payload.badgeLevel || 1;
-  var hasStar = !!(payload.insigniaEstrella || payload.hasStar);
+  var prevBadge = getExamBadgesStore()[normKey];
+  var badgeBase = payload.insigniaIdentidad || payload.badge || (prevBadge && prevBadge.insignia) || cfg.badgeFallback;
+  var badgeLevel = payload.nivelIdentidad || payload.badgeLevel || (prevBadge && prevBadge.nivel) || 1;
+  var hasStar = !!(payload.insigniaEstrella || payload.hasStar || (prevBadge && prevBadge.estrella));
   var badgeFormatted = (hasStar ? "⭐ " : "🏅 ") + badgeBase + " (Nv." + badgeLevel + ")";
   var badgeRecord = {
     lessonId: rawLessonId,
@@ -5182,6 +5398,12 @@ async function persistExamApproval(payload, opts) {
     estrella: hasStar,
     nota: nota,
     updatedAt: new Date().toISOString()
+  };
+  var badgeData = {
+    key: normKey, i: badgeBase, n: badgeLevel, e: hasStar, nota: nota, m: medallaCalc,
+    st: gradeEntry.stats, at: gradeEntry.intentos,
+    h: ((lget("exam_hist", {})[normKey]) || []).map(function(x){ return x.nota; }).slice(-6),
+    t: new Date().toISOString()
   };
   var badges = getExamBadgesStore();
   badges[normKey] = badgeRecord;
@@ -5243,12 +5465,13 @@ async function persistExamApproval(payload, opts) {
       score: nota,
       badge: badgeFormatted,
       nextStep: effectiveNextStep,
-      isFinal: isFinalExam
+      isFinal: isFinalExam,
+      badgeData: badgeData
     };
     var okPush = await pushProgressToDb(item);
     if (okPush) {
       markSynced(U.id, markKey);
-      if (!opts.skipReload) { await load(); }
+      if (!opts.skipReload) { await reloadDiscipleship(); }
     } else {
       if (!opts.fromScan) queueProgress(item);
       resultFlag = "pending";
@@ -5328,7 +5551,7 @@ async function resyncStoredExamResults(showFeedback) {
       if (ok === true) pushedNow++;
     }
     if (pushedNow > 0 && SB && U) {
-      await load();
+      await reloadDiscipleship();
     }
   } catch (e) {}
   if (showFeedback) {
@@ -5350,6 +5573,7 @@ window.addEventListener("message", async function(event) {
 
   var nota = Number(data.nota != null ? data.nota : (data.score != null ? data.score : 0));
   var aprobado = data.aprobado === true || (data.aprobado === undefined && nota >= 70);
+  recordExamAttempt(data);
   if (!aprobado) return;
 
   var rawId = data.lessonId || data.lesson_id || data.id || (S.dl_open ? ("L_" + S.dl_open) : "N1P1");
@@ -5379,7 +5603,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.12.02.14";
+var APP_VERSION = "2026.12.02.15";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
