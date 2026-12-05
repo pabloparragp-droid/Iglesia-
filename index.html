@@ -275,6 +275,11 @@ details{margin:10px 0}summary{cursor:pointer;font-weight:700;color:var(--acc);fo
 .id-pills{display:flex;gap:8px;overflow-x:auto;padding:8px 0 6px;-webkit-overflow-scrolling:touch}
 .id-pill{flex:none;border:2px solid var(--b);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 14px;font:600 16px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .id-pill.off{opacity:.55;border-style:dashed}
+.seg{display:flex;border:1.5px solid var(--line);border-radius:14px;overflow:hidden;margin:8px 0;background:var(--card)}
+.seg button{flex:1;padding:12px 8px;border:0;background:var(--card);color:var(--ink);font:700 16px system-ui,sans-serif;cursor:pointer}
+.seg button.on{background:var(--b);color:#fff}
+.fchip{flex:none;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 14px;font:600 15px system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.fchip.on{background:var(--b);color:#fff;border-color:var(--b)}
 </style></head><body><main><header id="hdr"></header><div id="app"><p class="note">Cargando...</p></div></main><nav class="nav" id="nav" style="display:none"></nav><div id="more_box"></div><div id="modal_box"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -3117,6 +3122,7 @@ function renderDiscipleCardInBoard(p,tc,st,cid,sStyle,codeMap){
   card+='<p style="margin:4px 0"><b>🎓 Discipulador(es):</b> '+(discNames.length?esc(discNames.join(", ")):"Sin asignar")+'</p>';
   if(p.companion)card+='<p style="margin:4px 0"><b>🤝 Compañero:</b> '+esc(p.companion)+'</p>';
   if(p.started)card+='<p style="margin:4px 0"><b>📅 Inicio:</b> '+fd(p.started)+'</p>';
+  if(isPastor())card+='<p style="margin:4px 0"><b>🔗 Cuenta:</b> '+(p.user_id?'✅ vinculada':'⚠️ sin vincular')+' <button class="chip" onclick="S.link_modal='+p.id+';S.link_q=\'\';draw()">'+(p.user_id?'Cambiar':'Vincular')+'</button></p>';
 
   // Medallas e Insignias obtenidas en autoexámenes (si corresponde al usuario actual)
   var myRecForCard=findMyDiscipleRecord();
@@ -3196,10 +3202,11 @@ function tablero(){
   var allB=P.filter(function(p){return p.level});
   var codeMap=buildDiscipleCodeMap(allB);
   var B=S.tb_disc_filter==="mios"?allB.filter(function(p){return canMove(p)}):allB;
+  B=applyBoardFilters(B);
   var myCount=allB.filter(function(p){return canMove(p)}).length;
   var luxOpen=!!S.tbl_lux_open;
 
-  var h='<div class="card" style="padding:14px 16px;margin-bottom:8px"><h3>🗂️ Tablero de Discipulado (Niveles 1, 2 y 3)</h3><p class="note" style="margin:4px 0 0">Todas las lecciones de cada nivel aparecen en su columna con su color correspondiente.</p></div>';
+  var h=renderProgressSwitch("disc")+'<div class="card" style="padding:14px 16px;margin-bottom:8px"><h3>🗂️ Tablero de Discipulado (Niveles 1, 2 y 3)</h3><p class="note" style="margin:4px 0 0">Todas las lecciones de cada nivel aparecen en su columna con su color correspondiente.</p></div>';
 
   // Botón 2x2: Lecciones y Desplegable de Tarjetas de Lujo en la fila superior + filtros de discípulos en la fila inferior
   h+='<div class="ala-grid" style="margin:8px 0 12px">'
@@ -3223,6 +3230,8 @@ function tablero(){
       +'<div><span class="ala-lbl" style="font-size:15px">Mis discípulos</span><span class="ala-sub">Asignados a mí</span></div>'
     +'</button>'
     +'</div>';
+
+  h+=renderBoardFilterBar(allB,B.length);
 
   // Tarjetas de lujo desplegables (ocultas por defecto para dar protagonismo al tablero)
   if(luxOpen){
@@ -4723,6 +4732,137 @@ function renderIdentityModal(){
   h+='<button class="btn" style="margin-top:12px" onclick="S.id_modal=null;draw()">Cerrar</button></div></div>';
   return h;
 }
+function renderProgressSwitch(active){
+  return'<div class="seg no-print"><button class="'+(active==="mine"?'on':'')+'" onclick="S.dl_view=\'lessons\';S.dl_open=null;draw()">📖 Mi progreso</button><button class="'+(active==="disc"?'on':'')+'" onclick="S.dl_view=null;S.dl_open=null;S.tb=null;draw()">👥 Discípulos</button></div>';
+}
+function boardChipMatch(p,chip){
+  if(chip==="celula")return!!(ME&&ME.cell)&&p.cell===ME.cell;
+  if(chip==="listo")return p.status==="listo";
+  if(chip==="aldia")return p.status!=="listo";
+  if(chip==="n1")return p.level===1;
+  if(chip==="n2")return p.level===2;
+  if(chip==="n3")return p.level===3;
+  if(chip==="sin")return!p.user_id;
+  return true;
+}
+function applyBoardFilters(B){
+  var q=normPersonName(S.tb_q||"").trim(),chip=S.tb_chip||"";
+  return B.filter(function(p){
+    if(q&&normPersonName(p.name).indexOf(q)<0)return false;
+    return boardChipMatch(p,chip);
+  });
+}
+function boardSearch(v){
+  S.tb_q=v;draw();
+  var el=$("tb_q");
+  if(el){el.focus();try{el.setSelectionRange(v.length,v.length)}catch(e){}}
+}
+function renderBoardFilterBar(allB,shown){
+  var chips=[["","Todo"]];
+  if(ME&&ME.cell)chips.push(["celula","🏘️ Mi célula"]);
+  chips.push(["listo","🔵 Listos para subir"],["aldia","🟢 Al día"],["n1","Nivel 1"],["n2","Nivel 2"],["n3","Nivel 3"]);
+  if(isPastor())chips.push(["sin","⚠️ Sin cuenta vinculada"]);
+  var cur=S.tb_chip||"";
+  var h='<div class="card no-print" style="padding:12px 14px">';
+  h+='<input id="tb_q" type="search" placeholder="🔍 Buscar discípulo por nombre..." value="'+esc(S.tb_q||"")+'" oninput="boardSearch(this.value)" style="margin:0 0 8px">';
+  h+='<div class="id-pills" style="padding-top:0">'+chips.map(function(c){
+    var n=allB.filter(function(p){return boardChipMatch(p,c[0])}).length;
+    return'<button class="fchip'+(cur===c[0]?' on':'')+'" onclick="S.tb_chip=\''+c[0]+'\';draw()">'+c[1]+' ('+n+')</button>';
+  }).join("")+'</div>';
+  if(cur||(S.tb_q||"").trim()){
+    h+='<p class="note" style="margin:6px 0 0">Mostrando <b>'+shown+'</b> de '+allB.length+' · <button class="chip" onclick="S.tb_chip=\'\';S.tb_q=\'\';draw()">Limpiar filtros</button></p>';
+  }
+  if(isPastor()){
+    h+='<button class="btn alt" style="margin:10px 0 0" onclick="S.link_modal=\'list\';S.link_pq=\'\';draw()">🔗 Vincular personas con sus cuentas</button>';
+  }
+  return h+'</div>';
+}
+function linkSearch(key,v){
+  S[key]=v;
+  var mb=$("modal_box");
+  if(mb){
+    mb.innerHTML=renderLinkModal();
+    var el=$("link_inp");
+    if(el){el.focus();try{el.setSelectionRange(v.length,v.length)}catch(e){}}
+  }
+}
+async function linkPersonToAccount(pid,uid){
+  if(!isPastor()){toast("Solo el pastor puede vincular cuentas");return}
+  if(!SB){return}
+  var r=await SB.from("people").update({user_id:uid}).eq("id",pid).select("id");
+  if(!r||r.error||!r.data||!r.data.length){
+    toast("No se pudo vincular: "+((r&&r.error&&r.error.message)||"sin permiso para modificar"));
+    return;
+  }
+  P.forEach(function(x){if(x.id===pid)x.user_id=uid});
+  S.link_modal="list";
+  toast("✅ Cuenta vinculada");
+  draw();
+  reloadDiscipleship().then(function(){draw()});
+}
+async function unlinkPerson(pid){
+  if(!isPastor()||!SB)return;
+  if(!confirm("¿Quitar el vínculo de esta persona con su cuenta?"))return;
+  var r=await SB.from("people").update({user_id:null}).eq("id",pid).select("id");
+  if(!r||r.error||!r.data||!r.data.length){
+    toast("No se pudo desvincular: "+((r&&r.error&&r.error.message)||"sin permiso para modificar"));
+    return;
+  }
+  P.forEach(function(x){if(x.id===pid)x.user_id=null});
+  S.link_modal="list";
+  toast("Vínculo eliminado");
+  draw();
+  reloadDiscipleship().then(function(){draw()});
+}
+function profileLabel(q){
+  var rs=Array.isArray(q.roles)&&q.roles.length?q.roles:[q.role||"pendiente"];
+  var lbl=rs.map(function(r){return(ROLE_META[r]&&ROLE_META[r].lbl)||r}).join(", ");
+  return esc(q.name||q.email||"Sin nombre")+(q.email?' · '+esc(q.email):'')+' <small style="color:var(--mute)">('+esc(lbl)+')</small>';
+}
+function renderLinkModal(){
+  var m=S.link_modal;
+  var h='<div class="modal-bg" onclick="if(event.target===this){S.link_modal=null;draw()}"><div class="modal-box">';
+  h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">🔗 '+(m==="list"?'Personas y cuentas':'Vincular cuenta')+'</h3><button class="chip" onclick="S.link_modal=null;draw()">✕ Cerrar</button></div>';
+  if(m==="list"){
+    var q=normPersonName(S.link_pq||"").trim(),sc=S.link_scope||"sin";
+    var arr=P.filter(function(p){
+      if(sc==="sin"&&p.user_id)return false;
+      return!q||normPersonName(p.name).indexOf(q)>-1;
+    });
+    var total=arr.length;arr=arr.slice(0,40);
+    h+='<p class="note" style="margin:8px 0">Une a cada persona con su cuenta de la app para que su avance se guarde en su propia ficha, aunque haya nombres parecidos.</p>';
+    h+='<input id="link_inp" type="search" placeholder="🔍 Buscar persona..." value="'+esc(S.link_pq||"")+'" oninput="linkSearch(\'link_pq\',this.value)" style="margin:0 0 8px">';
+    h+='<div class="id-pills" style="padding-top:0"><button class="fchip'+(sc==="sin"?' on':'')+'" onclick="S.link_scope=\'sin\';S.link_modal=\'list\';draw()">⚠️ Sin cuenta</button><button class="fchip'+(sc==="todas"?' on':'')+'" onclick="S.link_scope=\'todas\';S.link_modal=\'list\';draw()">Todas</button></div>';
+    if(!arr.length)h+='<p class="note">No hay personas con ese filtro.</p>';
+    arr.forEach(function(p){
+      var lv=p.level?(' · Nivel '+p.level+' · Paso '+(p.step||1)):'';
+      h+='<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line);gap:8px"><span class="grow"><b>'+esc(p.name)+'</b><br><small style="color:var(--mute)">'+esc(p.cell||'Sin célula')+lv+'</small></span><button class="chip" onclick="S.link_modal='+p.id+';S.link_q=\'\';draw()">'+(p.user_id?'✅ Cambiar':'Vincular')+'</button></div>';
+    });
+    if(total>arr.length)h+='<p class="note">Mostrando 40 de '+total+'. Usa el buscador para acotar.</p>';
+  }else{
+    var person=P.filter(function(x){return x.id===m})[0];
+    if(!person){return h+'<p class="note">Persona no encontrada.</p></div></div>'}
+    var cur=person.user_id?EQ.filter(function(q){return q.id===person.user_id})[0]:null;
+    h+='<button class="btn alt sm" style="margin:8px 0" onclick="S.link_modal=\'list\';draw()">← Volver a la lista</button>';
+    h+='<p style="margin:4px 0"><b>'+esc(person.name)+'</b></p>';
+    if(person.user_id){
+      h+='<p class="note" style="margin:4px 0">Cuenta actual: <b>'+(cur?profileLabel(cur):'(cuenta no visible) '+esc(String(person.user_id).slice(0,8)))+'</b></p>';
+      h+='<button class="btn alt sm" style="margin:6px 0" onclick="unlinkPerson('+person.id+')">🔓 Quitar vínculo</button>';
+    }
+    var q2=normPersonName(S.link_q||"").trim(),myNm=normPersonName(person.name);
+    var cands=EQ.filter(function(q){return!q2||normPersonName((q.name||"")+" "+(q.email||"")).indexOf(q2)>-1});
+    cands.sort(function(a,b){return(normPersonName(b.name)===myNm?1:0)-(normPersonName(a.name)===myNm?1:0)});
+    h+='<input id="link_inp" type="search" placeholder="🔍 Buscar cuenta por nombre..." value="'+esc(S.link_q||"")+'" oninput="linkSearch(\'link_q\',this.value)" style="margin:8px 0">';
+    if(!cands.length)h+='<p class="note">No hay cuentas con ese nombre.</p>';
+    cands.slice(0,30).forEach(function(q){
+      var used=P.filter(function(x){return x.user_id===q.id&&x.id!==person.id})[0];
+      var sug=normPersonName(q.name)===myNm;
+      h+='<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line);gap:8px"><span class="grow">'+profileLabel(q)+(sug?' <span class="pill" style="background:#2F9E5B;font-size:12px">Sugerida</span>':'')+(used?'<br><small style="color:#B45309">Ya vinculada a '+esc(used.name)+'</small>':'')+'</span>'+
+        (used?'':'<button class="chip" onclick="linkPersonToAccount('+person.id+',\''+q.id+'\')">Vincular</button>')+'</div>';
+    });
+  }
+  return h+'</div></div>';
+}
 function renderDiscipuladoHub(embedded){
   if(!canAccessLessonsAndExams()){
     return '<div class="card t-ambar"><h3>🔒 Acceso restringido</h3><p class="note">No tienes permiso para ver las lecciones ni responder los exámenes.</p></div>';
@@ -4755,7 +4895,7 @@ function renderDiscipuladoHub(embedded){
     3:{icon:"📙",name:"Nivel 3 · Liderazgo",col:"#8E4FC7"}
   };
 
-  var h=embedded?'<button class="btn alt no-print" style="margin:8px 0" onclick="S.dl_view=null;draw()">← Volver al Tablero de seguimiento</button>':'';
+  var h=embedded?renderProgressSwitch("mine"):'';
 
   // ---- Cabecera con estado de sincronización ----
   h+='<div class="card"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0;flex:1">📖 Discipulado</h3>'+syncStatusPill()+'</div>';
@@ -5231,7 +5371,7 @@ function draw(){
   var T=[["ini","🏠","Inicio"],["reg","👥","Registro"],["asis","✅","Asistencia"],["alabanza","🎸","Alabanza"],["retiro","⛺","Retiro"],["panel","📊","Panel"],["cel","🏘️","Células"],["tabl","🗂️","Tablero"],["inf","📄","Informe"],["rend","📝","Rendición"],["com","🙌","Comunidad"],["retos","🧩","Retos"],["fin","💰","Finanzas"],["equipo","⚙️","Equipo"]];
   $("nav").style.display=ME?"flex":"none";
   $("more_box").innerHTML="";
-  $("modal_box").innerHTML=S.sync_modal?renderIglesiaSyncModal():(S.first_welcome_modal?renderFirstTimeWelcomeModal():(S.stage_modal?renderStageReaderModal():(S.img_modal?renderImagePreviewModal():(S.dev_modal?renderDevotionalModal():(S.tr_modal?renderTransversalesModal():(S.id_modal?renderIdentityModal():""))))));
+  $("modal_box").innerHTML=S.sync_modal?renderIglesiaSyncModal():(S.first_welcome_modal?renderFirstTimeWelcomeModal():(S.stage_modal?renderStageReaderModal():(S.img_modal?renderImagePreviewModal():(S.dev_modal?renderDevotionalModal():(S.tr_modal?renderTransversalesModal():(S.link_modal?renderLinkModal():(S.id_modal?renderIdentityModal():"")))))));
   if(S.rec||(S.pw&&ME)){$("nav").style.display="none";$("app").innerHTML=pwform();return}
   if(!ME){$("app").innerHTML=authv();return}
   if(ME.role==="pendiente"&&myRoles().length===1&&myRoles()[0]==="pendiente"){$("nav").style.display="none";$("app").innerHTML='<div class="card"><h3>⏳ Tu cuenta espera aprobación</h3><p>El pastor debe asignarte un rol para que puedas ver la información de la iglesia. Cuando lo haga, toca Salir y vuelve a entrar.</p></div>';return}
@@ -5603,7 +5743,7 @@ window.addEventListener("storage", async function(ev) {
 
 if(location.hash.indexOf("type=recovery")>-1)S.rec=true;
 if(SB&&SB.auth&&SB.auth.onAuthStateChange){SB.auth.onAuthStateChange(function(ev){if(ev==="PASSWORD_RECOVERY"){S.rec=true;draw()}});}
-var APP_VERSION = "2026.12.02.15";
+var APP_VERSION = "2026.12.05.1";
 var _swReloading = false;
 
 // ===== PROTECCIÓN ANTI-BUCLE DE RECARGAS Y SERVICE WORKER =====
