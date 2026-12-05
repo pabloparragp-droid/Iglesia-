@@ -1,12 +1,15 @@
-const CACHE_NAME = "iccvgd-app-2026-12-02-4";
-const CORE_ASSETS = ["./", "./index.html"];
+// Service worker de la app ICCVGD. Se registra como sw.js?v=VERSION, así cada versión tiene su propia copia en el celular.
+const V = new URL(self.location.href).searchParams.get("v") || "0";
+const CACHE_NAME = "iccvgd-app-" + V;
+const MODULES = ["nucleo", "graficas", "inicio", "retos", "comunidad", "finanzas", "discipulado", "alabanza", "uno", "retiro", "sheets", "arranque"];
+const CORE_ASSETS = ["./", "./index.html"].concat(MODULES.map((m) => "./modulo-" + m + ".js?v=" + V));
 const SUPABASE_LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
-      try { await cache.addAll(CORE_ASSETS); } catch (e) {}
+      await Promise.all(CORE_ASSETS.map((a) => cache.add(a).catch(() => {})));
       // Guarda la librería de Supabase (versión fija) para poder abrir la app sin internet
       try {
         const res = await fetch(new Request(SUPABASE_LIB, { mode: "no-cors" }));
@@ -49,7 +52,10 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(event.request.url);
   if (url.origin !== location.origin) return;
-  if (event.request.mode === "navigate" || url.pathname.endsWith("index.html")) {
+
+  // index.html y los módulos: primero internet (siempre lo más nuevo); sin internet, la copia guardada
+  const esModulo = url.pathname.indexOf("/modulo-") > -1;
+  if (event.request.mode === "navigate" || url.pathname.endsWith("index.html") || esModulo) {
     event.respondWith(
       fetch(event.request, { cache: "no-store" })
         .then((res) => {
