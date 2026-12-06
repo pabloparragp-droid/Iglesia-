@@ -46,9 +46,9 @@ function normalizeWorshipSongRow(r){
 function normalizeWorshipInvRow(r){
   return {
     id: r.id,
-    item: r.item || "",
-    qty: r.qty || 1,
-    cond: r.cond || "Óptimo",
+    item: r.item || r.item_name || "",
+    qty: r.qty || r.quantity || 1,
+    cond: r.cond || r.condition || "Óptimo",
     notes: r.notes || "",
     by: r.created_by_name || r.by || ""
   };
@@ -510,25 +510,60 @@ async function delWorshipProg(id){
   draw();
 }
 
+// Inserta en worship_inventory quitando solas las columnas que la tabla no tenga (item/item_name, qty/quantity, cond/condition).
+async function insertWorshipInvAdaptive(payload){
+  var p=Object.assign({},payload),r=null;
+  for(var i=0;i<8;i++){
+    r=await SB.from("worship_inventory").insert(p).select().single();
+    if(!r.error)return r;
+    var msg=String(r.error.message||"");
+    var m=msg.match(/Could not find the '([^']+)' column/)||msg.match(/column "([^"]+)" of relation/);
+    if(m&&m[1]&&(m[1] in p)){delete p[m[1]];continue}
+    break;
+  }
+  return r;
+}
 async function saveWorshipInv(){
   var item=$("wi_it").value.trim(),qty=parseInt($("wi_qt").value)||1,cond=$("wi_cn").value,notes=$("wi_nt").value.trim();
   if(!item){toast("Escribe el nombre del instrumento o equipo");return}
-  var payload={item:item,qty:Math.max(1,qty),cond:cond,notes:notes,created_by_name:(ME&&ME.name)?ME.name:(U?U.email:"")};
+  var cleanQty=Math.max(1,qty);
+  var payload={
+    item:item,
+    item_name:item,
+    qty:cleanQty,
+    quantity:cleanQty,
+    cond:cond,
+    condition:cond,
+    notes:notes,
+    created_by_name:(ME&&ME.name)?ME.name:(U?U.email:"")
+  };
   var synced=false;
   if(SB){
     try{
-      var r=await SB.from("worship_inventory").insert(payload).select().single();
-      if(!r.error&&r.data){synced=true;await load();}
+      var r=await insertWorshipInvAdaptive(payload);
+      if(!r.error&&r.data){
+        synced=true;
+        await load();
+      }else if(r.error){
+        toast("⚠️ Error Supabase: "+r.error.message);
+      }
     }catch(e){}
   }
   if(!synced){
-    S.worship_inv.unshift({id:Date.now(),item:item,qty:Math.max(1,qty),cond:cond,notes:notes,by:payload.created_by_name});
+    S.worship_inv.unshift({id:Date.now(),item:item,qty:cleanQty,cond:cond,notes:notes,by:payload.created_by_name});
     lset("worship_inv",S.worship_inv);
+  }else{
+    toast("✅ Instrumento guardado en la nube");
   }
-  toast("Inventario actualizado");draw();
+  draw();
 }
 async function delWorshipInv(id){
-  if(SB){try{await SB.from("worship_inventory").delete().eq("id",id);}catch(e){}}
+  if(SB){
+    try{
+      var rd=await SB.from("worship_inventory").delete().eq("id",id);
+      if(rd&&rd.error){toast("⚠️ No se pudo eliminar en la nube: "+rd.error.message);return}
+    }catch(e){}
+  }
   S.worship_inv=S.worship_inv.filter(function(x){return String(x.id)!==String(id)});
   lset("worship_inv",S.worship_inv);toast("Ítem eliminado");draw();
 }
